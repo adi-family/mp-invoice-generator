@@ -19,7 +19,6 @@ import {
   Search,
   Send,
   Settings,
-  Sparkles,
   Sun,
   Trash2,
   Users,
@@ -352,17 +351,6 @@ export default function InvoiceApp() {
     onError: (err) => notify(err instanceof Error ? err.message : "Delete failed", "err"),
   });
 
-  const seedMutation = useMutation({
-    mutationFn: () => invoiceApi.seedSampleData(),
-    onSuccess: (res) => {
-      setCreatingNew(false);
-      setSelectedId(null);
-      invalidateAll();
-      notify(`Loaded ${res.invoicesCreated} sample invoices & ${res.clientsCreated} clients`);
-    },
-    onError: (err) => notify(err instanceof Error ? err.message : "Failed to load samples", "err"),
-  });
-
   const profileMutation = useMutation({
     mutationFn: (patch: Partial<BusinessProfile>) => invoiceApi.updateProfile(patch),
     onSuccess: () => {
@@ -608,20 +596,6 @@ export default function InvoiceApp() {
               </div>
             </div>
           </div>
-
-          <div className="mt-auto pt-3 border-t border-border space-y-1.5">
-            {summary?.counts.all === 0 && (
-              <button
-                type="button"
-                disabled={seedMutation.isPending}
-                onClick={() => seedMutation.mutate()}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-accent cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                {seedMutation.isPending ? "Loading…" : "Load sample data"}
-              </button>
-            )}
-          </div>
         </aside>
 
         {/* Middle Pane: Invoice List */}
@@ -663,7 +637,7 @@ export default function InvoiceApp() {
                 <p className="text-xs text-muted-foreground">
                   {search || statusFilter !== "all"
                     ? "No invoices match your filter."
-                    : "No invoices yet. Create your first invoice or load sample data."}
+                    : "No invoices yet. Create your first invoice to get started."}
                 </p>
                 {!search && statusFilter === "all" && (
                   <div className="flex flex-col gap-2">
@@ -673,14 +647,6 @@ export default function InvoiceApp() {
                       className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" /> Create Invoice
-                    </button>
-                    <button
-                      type="button"
-                      disabled={seedMutation.isPending}
-                      onClick={() => seedMutation.mutate()}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent cursor-pointer"
-                    >
-                      <Sparkles className="h-3.5 w-3.5 text-primary" /> Load sample data
                     </button>
                   </div>
                 )}
