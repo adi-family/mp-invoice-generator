@@ -5,9 +5,11 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FileSpreadsheet,
   FileText,
+  MessageSquare,
   Moon,
   PenLine,
   Plus,
@@ -18,6 +20,7 @@ import {
   Settings,
   Sun,
   Trash2,
+  X,
 } from "lucide-react";
 
 import { InvoiceEditor, type InvoiceFormState } from "@/components/InvoiceEditor";
@@ -159,6 +162,24 @@ export default function InvoiceApp() {
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+  const [showAssistantDrawer, setShowAssistantDrawer] = useState(false);
+
+  // Refresh invoices/clients/presets when the embedded ADI messenger finishes an agent run.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data && typeof event.data === "object" && event.data.type === "adi:embed:run-finished") {
+        qc.invalidateQueries({ queryKey: ["invoices"] });
+        qc.invalidateQueries({ queryKey: ["businesses"] });
+        qc.invalidateQueries({ queryKey: ["clients"] });
+        qc.invalidateQueries({ queryKey: ["payment-methods"] });
+        if (selectedId !== null) {
+          qc.invalidateQueries({ queryKey: ["invoice", selectedId] });
+        }
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [qc, selectedId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -426,37 +447,30 @@ export default function InvoiceApp() {
             <FileSpreadsheet className="h-3.5 w-3.5 text-muted-foreground" /> CSV
           </a>
           {supportingPartsQuery.data?.reachable && supportingPartsQuery.data.installed && (
-            <a
-              href={`https://app.adi/settings/agents?agent=${encodeURIComponent(
-                supportingPartsQuery.data.agent.id ?? supportingPartsQuery.data.agent.name,
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={[
-                `Tool (${supportingPartsQuery.data.tool.name}): installed`,
-                `Agent (${supportingPartsQuery.data.agent.name}): ${
-                  !supportingPartsQuery.data.agent.hasTool
-                    ? "installed (tool not attached)"
-                    : supportingPartsQuery.data.agent.runnable
-                      ? "ready"
-                      : "installed (attach an LLM backend)"
-                }`,
-              ].join("\n")}
-              className={cn(
-                "hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-accent",
-                supportingPartsQuery.data.ready
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                  : "border-amber-500/30 bg-amber-500/10 text-amber-500",
-              )}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  supportingPartsQuery.data.ready ? "bg-emerald-500" : "bg-amber-500",
-                )}
-              />
-              {supportingPartsQuery.data.ready ? "Open Agent" : "Setup Agent"}
-            </a>
+            supportingPartsQuery.data.ready ? (
+              <button
+                type="button"
+                onClick={() => setShowAssistantDrawer(true)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-primary/20 transition-colors cursor-pointer"
+                title={`Chat with ${supportingPartsQuery.data.agent.id ?? supportingPartsQuery.data.agent.name}`}
+              >
+                <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                <span className="hidden sm:inline">Chat with Assistant</span>
+              </button>
+            ) : (
+              <a
+                href={`https://app.adi/settings/agents?agent=${encodeURIComponent(
+                  supportingPartsQuery.data.agent.id ?? supportingPartsQuery.data.agent.name,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-500 hover:bg-accent transition-colors"
+                title="Attach an LLM backend to invoice-assistant in ADI Settings"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                Setup Agent
+              </a>
+            )
           )}
           <button
             type="button"
@@ -894,6 +908,57 @@ export default function InvoiceApp() {
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
           )}
           {toast.text}
+        </div>
+      )}
+
+      {/* Embedded ADI Messenger Drawer */}
+      {showAssistantDrawer && (
+        <div
+          className="no-print fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAssistantDrawer(false);
+          }}
+        >
+          <div className="flex h-full w-full max-w-4xl flex-col border-l border-border bg-card shadow-2xl">
+            <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <MessageSquare className="h-4 w-4 text-primary" />
+                <span>Chat with Assistant</span>
+                <span className="text-muted-foreground font-normal">
+                  · {supportingPartsQuery.data?.agent.id ?? "invoice-assistant"}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={`https://app.adi/embed/messanger/full?agents=${encodeURIComponent(
+                    supportingPartsQuery.data?.agent.id ?? "invoice-assistant",
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-1.5 rounded text-muted-foreground hover:text-foreground"
+                  title="Open in new tab"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowAssistantDrawer(false)}
+                  className="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer"
+                  title="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={`https://app.adi/embed/messanger/full?agents=${encodeURIComponent(
+                supportingPartsQuery.data?.agent.id ?? "invoice-assistant",
+              )}`}
+              title="Invoice Assistant Messenger"
+              className="flex-1 w-full border-0 bg-background"
+              allow="clipboard-read; clipboard-write; microphone"
+            />
+          </div>
         </div>
       )}
 
