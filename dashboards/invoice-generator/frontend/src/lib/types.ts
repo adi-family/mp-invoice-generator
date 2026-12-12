@@ -228,6 +228,13 @@ export interface InvoiceSummaryStats {
   >;
 }
 
+export interface LlmBackendOption {
+  id: string;
+  label: string;
+  model: string;
+  runtime: string;
+}
+
 export interface SupportingPartsStatus {
   checkedAt: number;
   reachable: boolean;
@@ -251,4 +258,22 @@ export interface SupportingPartsStatus {
     hasTool: boolean;
     backendsCount: number;
   };
+  availableBackends: LlmBackendOption[];
+}
+
+export interface AssistantTurn {
+  role: string;
+  text: string;
+  seq: number;
+  at: number;
+  pending: boolean;
+}
+
+export interface AssistantRunSnapshot {
+  runId: string;
+  agent: string;
+  running: boolean;
+  state: string | null;
+  output: string;
+  turns: AssistantTurn[];
 }

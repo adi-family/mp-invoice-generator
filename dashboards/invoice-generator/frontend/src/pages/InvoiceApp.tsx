@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Bot,
   CheckCircle2,
   Copy,
   Download,
@@ -20,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { AssistantPanel } from "@/components/AssistantPanel";
 import { InvoiceEditor, type InvoiceFormState } from "@/components/InvoiceEditor";
 import { InvoicePaper } from "@/components/InvoicePaper";
 import { SettingsModal, type SettingsTab } from "@/components/SettingsModal";
@@ -159,6 +161,7 @@ export default function InvoiceApp() {
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+  const [showAssistant, setShowAssistant] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -425,6 +428,26 @@ export default function InvoiceApp() {
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-muted-foreground" /> CSV
           </a>
+          <button
+            type="button"
+            onClick={() => setShowAssistant((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              showAssistant
+                ? "border-primary bg-primary/15 text-foreground"
+                : "border-border bg-card text-foreground hover:bg-accent",
+            )}
+            title="Toggle Invoice Assistant helper agent"
+          >
+            <Bot className="h-3.5 w-3.5 text-primary" />
+            <span className="hidden sm:inline">Assistant</span>
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                supportingPartsQuery.data?.ready ? "bg-emerald-500" : "bg-amber-500",
+              )}
+            />
+          </button>
           <button
             type="button"
             onClick={() => setSettingsTab("businesses")}
@@ -843,6 +866,30 @@ export default function InvoiceApp() {
             </div>
           )}
         </main>
+
+        {/* Optional Helper Agent Side Pane */}
+        {showAssistant && (
+          <AssistantPanel
+            status={supportingPartsQuery.data ?? null}
+            activeInvoice={
+              form
+                ? {
+                    id: form.id,
+                    invoice_number: form.invoice_number,
+                    client_company: form.client_company,
+                    client_name: form.client_name,
+                  }
+                : null
+            }
+            onStatusChange={() => {
+              qc.invalidateQueries({ queryKey: ["supporting-parts"] });
+            }}
+            onDataMutated={() => {
+              invalidateAll();
+            }}
+            onClose={() => setShowAssistant(false)}
+          />
+        )}
       </div>
 
       {/* Toast */}

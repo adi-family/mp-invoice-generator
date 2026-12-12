@@ -1,6 +1,7 @@
 // Relative-path API helper — one origin, `/api` is served by the sibling backend hive service.
 
 import type {
+  AssistantRunSnapshot,
   BrandingPresetRow,
   BusinessInput,
   BusinessProfile,
@@ -115,6 +116,28 @@ export const invoiceApi = {
     reqJson<{ ok: boolean }>(`/businesses/${id}`, { method: "DELETE" }),
 
   getSupportingParts: () => reqJson<SupportingPartsStatus>("/supporting-parts"),
+  attachAssistantBackend: (backendId: string) =>
+    reqJson<{ ok: boolean; status: SupportingPartsStatus }>("/assistant/attach-backend", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ backendId }),
+    }),
+  runAssistant: (message: string, invoiceId?: number | null) =>
+    reqJson<{ ok: boolean; runId: string; agent: string }>("/assistant/run", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message, invoiceId: invoiceId ?? null }),
+    }),
+  peekAssistantRun: (runId: string, agent?: string) => {
+    const qs = agent ? `?agent=${encodeURIComponent(agent)}` : "";
+    return reqJson<AssistantRunSnapshot>(`/assistant/runs/${encodeURIComponent(runId)}${qs}`);
+  },
+  stopAssistant: (agent?: string) =>
+    reqJson<{ ok: boolean }>("/assistant/stop", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ agent }),
+    }),
 
   listClients: () => reqJson<{ clients: ClientRow[] }>("/clients"),
   createClient: (input: Partial<ClientRow> & { name: string }) =>

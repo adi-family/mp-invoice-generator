@@ -1,6 +1,12 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { checkSupportingParts } from "../lib/adi.ts";
+import {
+  attachAgentBackend,
+  checkSupportingParts,
+  peekAssistantRun,
+  runAssistantPrompt,
+  stopAssistantRun,
+} from "../lib/adi.ts";
 import { getStore, type InvoiceStore } from "../lib/db.ts";
 import { renderInvoiceHtml, renderInvoicesCsv } from "../lib/html.ts";
 
@@ -135,6 +141,73 @@ export function createInvoiceRoutes(storeProvider: () => InvoiceStore = getStore
     .get("/supporting-parts", async (c) => {
       const status = await checkSupportingParts();
       return c.json(status);
+    })
+
+    // ---- Helper Agent (invoice-assistant) ----
+    .post("/assistant/attach-backend", async (c) => {
+      const body = await c.req.json().catch(() => null);
+      const parsed = z.object({ backendId: z.string().trim().min(1) }).safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: "backendId is required" }, 400);
+      }
+      const res = await attachAgentBackend(parsed.data.backendId);
+      if (!res.ok) {
+        return c.json({ error: res.error ?? "Failed to attach backend" }, 500);
+      }
+      return c.json({ ok: true, status: res.status });
+    })
+
+    .post("/assistant/run", async (c) => {
+      const body = await c.req.json().catch(() => null);
+      const parsed = z
+        .object({
+          message: z.string().trim().min(1, "Message is required"),
+          invoiceId: z.number().int().positive().nullable().optional(),
+        })
+        .safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid prompt" }, 400);
+      }
+
+      let prompt = parsed.data.message;
+      if (parsed.data.invoiceId) {
+        const inv = storeProvider().getInvoice(parsed.data.invoiceId);
+        if (inv) {
+          prompt = [
+            `Context: The user currently has invoice #${inv.id} (${inv.invoice_number}, status: ${inv.effective_status}, client: ${inv.client_company || inv.client_name || "none"}, total: ${inv.total} ${inv.currency}) open in the UI.`,
+            "",
+            parsed.data.message,
+          ].join("\n");
+        }
+      }
+
+      const res = await runAssistantPrompt(prompt);
+      if (!res.ok) {
+        return c.json({ error: res.error ?? "Failed to start assistant" }, 400);
+      }
+      return c.json(res, 201);
+    })
+
+    .get("/assistant/runs/:runId", async (c) => {
+      const runId = c.req.param("runId");
+      if (!runId) return c.json({ error: "Missing runId" }, 400);
+      try {
+        const agentName = c.req.query("agent") || undefined;
+        const snapshot = await peekAssistantRun(runId, { agentName });
+        return c.json(snapshot);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+      }
+    })
+
+    .post("/assistant/stop", async (c) => {
+      try {
+        const body = (await c.req.json().catch(() => ({}))) as { agent?: string };
+        await stopAssistantRun({ agentName: body.agent });
+        return c.json({ ok: true });
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+      }
     })
 
     // ---- Profile ----
