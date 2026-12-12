@@ -325,10 +325,19 @@ export function SettingsModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs no-print">
       <div className="w-full max-w-3xl rounded-xl border border-border bg-card shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-border">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 px-4 sm:px-5 py-3.5 border-b border-border">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold">Settings</h2>
-            <div className="flex gap-1 rounded-md bg-secondary p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:hidden p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex gap-1 overflow-x-auto max-w-full rounded-md bg-secondary p-0.5 text-xs">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -337,7 +346,7 @@ export function SettingsModal({
                     setTab(t.id);
                     if (t.id !== "businesses") setBizDraft(null);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer transition-colors ${
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer transition-colors ${
                     tab === t.id
                       ? "bg-card text-foreground shadow-xs font-medium"
                       : "text-muted-foreground hover:text-foreground"
@@ -347,14 +356,14 @@ export function SettingsModal({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="hidden sm:block p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4">

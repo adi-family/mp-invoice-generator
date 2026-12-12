@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Copy,
   Download,
@@ -157,6 +158,7 @@ export default function InvoiceApp() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [creatingNew, setCreatingNew] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("split");
   const [form, setForm] = useState<InvoiceFormState | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -366,6 +368,7 @@ export default function InvoiceApp() {
       setSelectedId(null);
       setForm(null);
       setDirty(false);
+      setMobilePane("list");
       invalidateAll();
       notify("Invoice deleted");
     },
@@ -392,6 +395,7 @@ export default function InvoiceApp() {
       null;
     setForm(emptyFormFromCombo(activeBiz, profile, paymentMethods));
     setDirty(true);
+    setMobilePane("detail");
     if (workspaceMode === "preview") setWorkspaceMode("split");
   };
 
@@ -428,7 +432,10 @@ export default function InvoiceApp() {
             <FileText className="h-4 w-4" />
           </div>
           <div className="truncate">
-            <span className="text-sm font-semibold tracking-tight">Invoice Generator</span>
+            <span className="text-sm font-semibold tracking-tight sm:hidden">Invoices</span>
+            <span className="hidden sm:inline text-sm font-semibold tracking-tight">
+              Invoice Generator
+            </span>
             {profile?.company_name && (
               <span className="hidden md:inline text-xs text-muted-foreground ml-2">
                 · {profile.company_name}
@@ -614,7 +621,12 @@ export default function InvoiceApp() {
         </aside>
 
         {/* Middle Pane: Invoice List */}
-        <section className="no-print w-full md:w-72 lg:w-80 shrink-0 border-r border-border flex flex-col min-h-0 bg-background">
+        <section
+          className={cn(
+            "no-print w-full md:w-72 lg:w-80 shrink-0 border-r border-border flex-col min-h-0 bg-background",
+            mobilePane === "detail" ? "hidden md:flex" : "flex",
+          )}
+        >
           <div className="p-2.5 border-b border-border space-y-2">
             <div className="relative">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -676,6 +688,7 @@ export default function InvoiceApp() {
                     onClick={() => {
                       setCreatingNew(false);
                       setSelectedId(inv.id);
+                      setMobilePane("detail");
                     }}
                     className={cn(
                       "w-full text-left px-3.5 py-3 transition-colors cursor-pointer",
@@ -712,12 +725,25 @@ export default function InvoiceApp() {
         </section>
 
         {/* Right Pane: Editor & Live Print Preview */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-secondary/20">
+        <main
+          className={cn(
+            "flex-1 flex-col min-w-0 min-h-0 bg-secondary/20",
+            mobilePane === "list" ? "hidden md:flex" : "flex",
+          )}
+        >
           {form ? (
             <>
               {/* Workspace Toolbar */}
-              <div className="no-print shrink-0 border-b border-border bg-card/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1 rounded-md bg-secondary p-0.5 text-xs">
+              <div className="no-print shrink-0 border-b border-border bg-card/80 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane("list")}
+                    className="md:hidden inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> List
+                  </button>
+                  <div className="flex items-center gap-1 rounded-md bg-secondary p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setWorkspaceMode("edit")}
@@ -754,6 +780,7 @@ export default function InvoiceApp() {
                   >
                     <Eye className="h-3.5 w-3.5" /> Preview
                   </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">

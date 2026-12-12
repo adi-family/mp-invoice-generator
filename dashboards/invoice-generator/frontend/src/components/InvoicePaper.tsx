@@ -92,12 +92,12 @@ export function InvoicePaper({
     >
       {/* Header */}
       <div
-        className={`flex flex-wrap justify-between items-start gap-6 text-[13px] leading-relaxed ${
+        className={`flex flex-wrap justify-between items-start gap-4 sm:gap-6 text-[13px] leading-relaxed ${
           isBanner
-            ? "px-8 sm:px-10 py-7 text-white"
+            ? "px-5 sm:px-10 py-6 sm:py-7 text-white"
             : headerStyle === "minimal"
-              ? "px-8 sm:px-10 pt-8 pb-5 border-b border-[#EAE8E3]"
-              : "px-8 sm:px-10 pt-8 sm:pt-10 pb-2"
+              ? "px-5 sm:px-10 pt-6 sm:pt-8 pb-4 sm:pb-5 border-b border-[#EAE8E3]"
+              : "px-5 sm:px-10 pt-6 sm:pt-10 pb-2"
         }`}
         style={isBanner ? { backgroundColor: accent } : undefined}
       >
@@ -162,7 +162,7 @@ export function InvoicePaper({
         </div>
       </div>
 
-      <div className="p-8 sm:p-10 pt-6 space-y-7 text-[13px] leading-relaxed">
+      <div className="p-5 sm:p-10 pt-5 sm:pt-6 space-y-6 sm:space-y-7 text-[13px] leading-relaxed">
 
         {/* Bill To + Amount Due */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-5 border-y border-[#EAE8E3]">
