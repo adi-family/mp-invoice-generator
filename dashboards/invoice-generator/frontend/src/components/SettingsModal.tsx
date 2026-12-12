@@ -274,7 +274,7 @@ export function SettingsModal({
   };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: "businesses", label: `Combos (${businesses.length})`, icon: <Building2 className="h-3.5 w-3.5" /> },
+    { id: "businesses", label: `Presets (${businesses.length})`, icon: <Building2 className="h-3.5 w-3.5" /> },
     { id: "branding", label: "Designs", icon: <Palette className="h-3.5 w-3.5" /> },
     { id: "payments", label: "Payments", icon: <CreditCard className="h-3.5 w-3.5" /> },
     { id: "agent", label: "AI Agent", icon: <Bot className="h-3.5 w-3.5" /> },
@@ -323,16 +323,16 @@ export function SettingsModal({
                 <>
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-xs text-muted-foreground">
-                      Each business combo pairs a <strong>Business Entity</strong> +{" "}
-                      <strong>Design Preset</strong> + <strong>Default Payment Method</strong>. Pick
-                      any combo on an invoice to switch all three at once.
+                      Each preset pairs a <strong>Business Entity</strong> +{" "}
+                      <strong>Design</strong> + <strong>Default Payment Method</strong>. Pick
+                      any preset on an invoice to switch all three at once.
                     </p>
                     <button
                       type="button"
                       onClick={() => setBizDraft(emptyBusinessDraft(brandingPresets, paymentMethods))}
                       className="shrink-0 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
                     >
-                      <Plus className="h-3.5 w-3.5" /> New Business Combo
+                      <Plus className="h-3.5 w-3.5" /> New Preset
                     </button>
                   </div>
 
@@ -406,7 +406,7 @@ export function SettingsModal({
                                 <button
                                   type="button"
                                   onClick={() => onUpdateBusiness(biz.id, { is_default: true })}
-                                  title="Set as default business"
+                                  title="Set as default preset"
                                   className="p-1.5 rounded text-muted-foreground hover:text-primary cursor-pointer"
                                 >
                                   <Star className="h-3.5 w-3.5" />
@@ -423,7 +423,7 @@ export function SettingsModal({
                                 <button
                                   type="button"
                                   onClick={() => onDeleteBusiness(biz.id)}
-                                  title="Delete business combo"
+                                  title="Delete preset"
                                   className="p-1.5 rounded text-muted-foreground hover:text-destructive cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -440,14 +440,14 @@ export function SettingsModal({
                 <form onSubmit={handleSaveBusinessCombo} className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                      {bizDraft.id === null ? "New Business Combo" : `Edit: ${bizDraft.name}`}
+                      {bizDraft.id === null ? "New Preset" : `Edit: ${bizDraft.name}`}
                     </h3>
                     <button
                       type="button"
                       onClick={() => setBizDraft(null)}
                       className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                     >
-                      ← Back to all combos
+                      ← Back to all presets
                     </button>
                   </div>
 
@@ -458,7 +458,7 @@ export function SettingsModal({
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className={labelCls}>Combo Label *</label>
+                        <label className={labelCls}>Preset Label *</label>
                         <input
                           required
                           className={inputCls}
@@ -702,7 +702,7 @@ export function SettingsModal({
                         checked={bizDraft.is_default}
                         onChange={(e) => patchBiz({ is_default: e.target.checked })}
                       />
-                      Set as default business combo
+                      Set as default preset
                     </label>
                     <div className="flex gap-2">
                       <button
@@ -717,7 +717,7 @@ export function SettingsModal({
                         disabled={bizBusy || !bizDraft.name.trim() || !bizDraft.company_name.trim()}
                         className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
                       >
-                        {bizBusy ? "Saving…" : bizDraft.id === null ? "Create Combo" : "Save Combo"}
+                        {bizBusy ? "Saving…" : bizDraft.id === null ? "Create Preset" : "Save Preset"}
                       </button>
                     </div>
                   </div>
@@ -953,7 +953,7 @@ export function SettingsModal({
                 {paymentMethods.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-6">
                     No saved payment methods yet. Add bank accounts, SEPA IBANs, PayPal, or payment
-                    links above to pair them with Business Combos or insert into invoices.
+                    links above to pair them with Presets or insert into invoices.
                   </p>
                 ) : (
                   paymentMethods.map((pm) => (

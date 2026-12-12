@@ -120,7 +120,7 @@ export function InvoiceEditor({
       <section className="rounded-lg border border-border bg-card p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <Building2 className="h-3.5 w-3.5 text-primary" /> Business Combo (Issuer · Design · Payment)
+            <Building2 className="h-3.5 w-3.5 text-primary" /> Preset (Business · Design · Payment)
           </h3>
           {onManageBusinesses && (
             <button
@@ -128,7 +128,7 @@ export function InvoiceEditor({
               onClick={onManageBusinesses}
               className="text-[11px] text-primary hover:underline cursor-pointer"
             >
-              Manage combos
+              Manage presets
             </button>
           )}
         </div>

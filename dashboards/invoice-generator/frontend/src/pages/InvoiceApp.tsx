@@ -447,10 +447,10 @@ export default function InvoiceApp() {
             type="button"
             onClick={() => setSettingsTab("businesses")}
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
-            title="Business + Design + Payment Combos"
+            title="Business + Design + Payment Presets"
           >
             <Building2 className="h-3.5 w-3.5 text-primary" />
-            <span className="hidden sm:inline">Combos ({businesses.length})</span>
+            <span className="hidden sm:inline">Presets ({businesses.length})</span>
           </button>
           <button
             type="button"
@@ -521,11 +521,11 @@ export default function InvoiceApp() {
             ))}
           </div>
 
-          {/* Business Combos Filter */}
+          {/* Presets Filter */}
           <div className="space-y-0.5 pt-2 border-t border-border">
             <div className="flex items-center justify-between px-2 pb-1">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Businesses
+                Presets
               </span>
               <button
                 type="button"
@@ -545,7 +545,7 @@ export default function InvoiceApp() {
                   : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
               )}
             >
-              <span>All Businesses</span>
+              <span>All Presets</span>
               <span className="tabular-nums text-[11px] opacity-75">{summary?.counts.all ?? 0}</span>
             </button>
             {businesses.map((biz) => (
@@ -950,21 +950,21 @@ export default function InvoiceApp() {
           onCreateBusiness={async (input) => {
             const res = await invoiceApi.createBusiness(input);
             invalidateAll();
-            notify(`Created business combo "${res.business.name}"`);
+            notify(`Created preset "${res.business.name}"`);
           }}
           onUpdateBusiness={async (id, patch) => {
             const res = await invoiceApi.updateBusiness(id, patch);
             invalidateAll();
-            notify(`Updated business combo "${res.business.name}"`);
+            notify(`Updated preset "${res.business.name}"`);
           }}
           onDeleteBusiness={async (id) => {
             try {
               await invoiceApi.deleteBusiness(id);
               if (businessFilter === id) setBusinessFilter(null);
               invalidateAll();
-              notify("Business combo deleted");
+              notify("Preset deleted");
             } catch (err) {
-              notify(err instanceof Error ? err.message : "Unable to delete business", "err");
+              notify(err instanceof Error ? err.message : "Unable to delete preset", "err");
             }
           }}
           onApplyPreset={async (id) => {
