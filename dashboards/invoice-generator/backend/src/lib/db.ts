@@ -15,6 +15,10 @@ import {
   type LineItemInput,
 } from "./calc.ts";
 
+export type HeaderStyle = "bar" | "banner" | "minimal";
+export type FontStyle = "sans" | "serif" | "mono";
+export type PaymentMethodType = "bank" | "sepa" | "paypal" | "card" | "crypto" | "other";
+
 export interface BusinessProfile {
   company_name: string;
   contact_name: string;
@@ -31,7 +35,49 @@ export interface BusinessProfile {
   invoice_prefix: string;
   next_number: number;
   accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+  logo_url: string;
   updated_at: number;
+}
+
+export interface BrandingPresetRow {
+  id: number;
+  name: string;
+  accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+  logo_url: string;
+  is_builtin: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BrandingPresetInput {
+  name: string;
+  accent_color: string;
+  header_style?: HeaderStyle;
+  font_style?: FontStyle;
+  logo_url?: string;
+}
+
+export interface PaymentMethodRow {
+  id: number;
+  label: string;
+  method_type: PaymentMethodType;
+  details: string;
+  currency: string;
+  is_default: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PaymentMethodInput {
+  label: string;
+  method_type?: PaymentMethodType;
+  details: string;
+  currency?: string;
+  is_default?: boolean;
 }
 
 export interface ClientRow {
@@ -177,7 +223,24 @@ const DEFAULT_PROFILE: Omit<BusinessProfile, "updated_at"> = {
   invoice_prefix: "INV-",
   next_number: 1,
   accent_color: "#E8532A",
+  header_style: "bar",
+  font_style: "sans",
+  logo_url: "",
 };
+
+const BUILTIN_BRANDING_PRESETS: Array<{
+  name: string;
+  accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+}> = [
+  { name: "Terracotta Studio", accent_color: "#E8532A", header_style: "bar", font_style: "sans" },
+  { name: "Executive Slate", accent_color: "#1E293B", header_style: "banner", font_style: "serif" },
+  { name: "Emerald Modern", accent_color: "#0F766E", header_style: "bar", font_style: "sans" },
+  { name: "Minimal Monochrome", accent_color: "#17150F", header_style: "minimal", font_style: "sans" },
+  { name: "Royal Indigo", accent_color: "#4338CA", header_style: "banner", font_style: "sans" },
+  { name: "Technical Mono", accent_color: "#D97706", header_style: "minimal", font_style: "mono" },
+];
 
 export class InvoiceStore {
   readonly db: Database;
@@ -211,6 +274,32 @@ export class InvoiceStore {
         invoice_prefix TEXT NOT NULL DEFAULT 'INV-',
         next_number INTEGER NOT NULL DEFAULT 1,
         accent_color TEXT NOT NULL DEFAULT '#E8532A',
+        header_style TEXT NOT NULL DEFAULT 'bar',
+        font_style TEXT NOT NULL DEFAULT 'sans',
+        logo_url TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS branding_presets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        accent_color TEXT NOT NULL DEFAULT '#E8532A',
+        header_style TEXT NOT NULL DEFAULT 'bar',
+        font_style TEXT NOT NULL DEFAULT 'sans',
+        logo_url TEXT NOT NULL DEFAULT '',
+        is_builtin INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL,
+        method_type TEXT NOT NULL DEFAULT 'bank',
+        details TEXT NOT NULL DEFAULT '',
+        currency TEXT NOT NULL DEFAULT '',
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
 
@@ -277,6 +366,21 @@ export class InvoiceStore {
       CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice_id ON invoice_items(invoice_id, position);
     `);
 
+    // Idempotent migrations for existing databases created before branding fields were added.
+    const cols = this.db
+      .query<{ name: string }, []>("PRAGMA table_info(business_profile)")
+      .all()
+      .map((c) => c.name);
+    if (!cols.includes("header_style")) {
+      this.db.exec("ALTER TABLE business_profile ADD COLUMN header_style TEXT NOT NULL DEFAULT 'bar';");
+    }
+    if (!cols.includes("font_style")) {
+      this.db.exec("ALTER TABLE business_profile ADD COLUMN font_style TEXT NOT NULL DEFAULT 'sans';");
+    }
+    if (!cols.includes("logo_url")) {
+      this.db.exec("ALTER TABLE business_profile ADD COLUMN logo_url TEXT NOT NULL DEFAULT '';");
+    }
+
     const existing = this.db.query<{ id: number }, []>("SELECT id FROM business_profile WHERE id = 1").get();
     if (!existing) {
       const now = Date.now();
@@ -285,8 +389,9 @@ export class InvoiceStore {
           `INSERT INTO business_profile (
             id, company_name, contact_name, email, phone, website, address, tax_id,
             payment_details, default_notes, default_currency, default_tax_rate,
-            default_due_days, invoice_prefix, next_number, accent_color, updated_at
-          ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            default_due_days, invoice_prefix, next_number, accent_color,
+            header_style, font_style, logo_url, updated_at
+          ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           DEFAULT_PROFILE.company_name,
@@ -304,8 +409,25 @@ export class InvoiceStore {
           DEFAULT_PROFILE.invoice_prefix,
           DEFAULT_PROFILE.next_number,
           DEFAULT_PROFILE.accent_color,
+          DEFAULT_PROFILE.header_style,
+          DEFAULT_PROFILE.font_style,
+          DEFAULT_PROFILE.logo_url,
           now,
         );
+    }
+
+    const presetCount = this.db
+      .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM branding_presets")
+      .get()?.n ?? 0;
+    if (presetCount === 0) {
+      const now = Date.now();
+      const insertPreset = this.db.query(
+        `INSERT INTO branding_presets (name, accent_color, header_style, font_style, logo_url, is_builtin, created_at, updated_at)
+         VALUES (?, ?, ?, ?, '', 1, ?, ?)`,
+      );
+      for (const preset of BUILTIN_BRANDING_PRESETS) {
+        insertPreset.run(preset.name, preset.accent_color, preset.header_style, preset.font_style, now, now);
+      }
     }
   }
 
@@ -320,7 +442,8 @@ export class InvoiceStore {
       .query<BusinessProfile, []>(
         `SELECT company_name, contact_name, email, phone, website, address, tax_id,
                 payment_details, default_notes, default_currency, default_tax_rate,
-                default_due_days, invoice_prefix, next_number, accent_color, updated_at
+                default_due_days, invoice_prefix, next_number, accent_color,
+                header_style, font_style, logo_url, updated_at
          FROM business_profile WHERE id = 1`,
       )
       .get();
@@ -348,6 +471,9 @@ export class InvoiceStore {
       invoice_prefix: patch.invoice_prefix ?? cur.invoice_prefix,
       next_number: Math.max(1, Math.floor(patch.next_number ?? cur.next_number)),
       accent_color: patch.accent_color ?? cur.accent_color,
+      header_style: patch.header_style ?? cur.header_style,
+      font_style: patch.font_style ?? cur.font_style,
+      logo_url: (patch.logo_url ?? cur.logo_url).trim(),
       updated_at: Date.now(),
     };
 
@@ -357,7 +483,8 @@ export class InvoiceStore {
          SET company_name = ?, contact_name = ?, email = ?, phone = ?, website = ?,
              address = ?, tax_id = ?, payment_details = ?, default_notes = ?,
              default_currency = ?, default_tax_rate = ?, default_due_days = ?,
-             invoice_prefix = ?, next_number = ?, accent_color = ?, updated_at = ?
+             invoice_prefix = ?, next_number = ?, accent_color = ?,
+             header_style = ?, font_style = ?, logo_url = ?, updated_at = ?
          WHERE id = 1`,
       )
       .run(
@@ -376,10 +503,172 @@ export class InvoiceStore {
         next.invoice_prefix,
         next.next_number,
         next.accent_color,
+        next.header_style,
+        next.font_style,
+        next.logo_url,
         next.updated_at,
       );
 
     return next;
+  }
+
+  // ---- Branding Presets ----
+
+  listBrandingPresets(): BrandingPresetRow[] {
+    return this.db
+      .query<BrandingPresetRow, []>(
+        "SELECT * FROM branding_presets ORDER BY is_builtin DESC, id ASC",
+      )
+      .all();
+  }
+
+  getBrandingPreset(id: number): BrandingPresetRow | null {
+    return this.db
+      .query<BrandingPresetRow, [number]>("SELECT * FROM branding_presets WHERE id = ?")
+      .get(id);
+  }
+
+  createBrandingPreset(input: BrandingPresetInput): BrandingPresetRow {
+    const now = Date.now();
+    const res = this.db
+      .query(
+        `INSERT INTO branding_presets (name, accent_color, header_style, font_style, logo_url, is_builtin, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+      )
+      .run(
+        input.name.trim(),
+        input.accent_color.trim(),
+        input.header_style ?? "bar",
+        input.font_style ?? "sans",
+        (input.logo_url ?? "").trim(),
+        now,
+        now,
+      );
+    return this.getBrandingPreset(Number(res.lastInsertRowid))!;
+  }
+
+  updateBrandingPreset(id: number, patch: Partial<BrandingPresetInput>): BrandingPresetRow | null {
+    const cur = this.getBrandingPreset(id);
+    if (!cur) return null;
+    const now = Date.now();
+    this.db
+      .query(
+        `UPDATE branding_presets
+         SET name = ?, accent_color = ?, header_style = ?, font_style = ?, logo_url = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        (patch.name ?? cur.name).trim(),
+        (patch.accent_color ?? cur.accent_color).trim(),
+        patch.header_style ?? cur.header_style,
+        patch.font_style ?? cur.font_style,
+        (patch.logo_url ?? cur.logo_url).trim(),
+        now,
+        id,
+      );
+    return this.getBrandingPreset(id);
+  }
+
+  deleteBrandingPreset(id: number): boolean {
+    const res = this.db.query("DELETE FROM branding_presets WHERE id = ?").run(id);
+    return res.changes > 0;
+  }
+
+  applyBrandingPreset(id: number): { preset: BrandingPresetRow; profile: BusinessProfile } | null {
+    const preset = this.getBrandingPreset(id);
+    if (!preset) return null;
+    const profile = this.updateProfile({
+      accent_color: preset.accent_color,
+      header_style: preset.header_style,
+      font_style: preset.font_style,
+      ...(preset.logo_url ? { logo_url: preset.logo_url } : {}),
+    });
+    return { preset, profile };
+  }
+
+  // ---- Saved Payment Methods ----
+
+  listPaymentMethods(): PaymentMethodRow[] {
+    return this.db
+      .query<PaymentMethodRow, []>(
+        "SELECT * FROM payment_methods ORDER BY is_default DESC, label COLLATE NOCASE ASC",
+      )
+      .all();
+  }
+
+  getPaymentMethod(id: number): PaymentMethodRow | null {
+    return this.db
+      .query<PaymentMethodRow, [number]>("SELECT * FROM payment_methods WHERE id = ?")
+      .get(id);
+  }
+
+  getDefaultPaymentMethod(): PaymentMethodRow | null {
+    return this.db
+      .query<PaymentMethodRow, []>(
+        "SELECT * FROM payment_methods WHERE is_default = 1 ORDER BY id ASC LIMIT 1",
+      )
+      .get();
+  }
+
+  createPaymentMethod(input: PaymentMethodInput): PaymentMethodRow {
+    const now = Date.now();
+    const isDefault = input.is_default ? 1 : 0;
+    const runTx = this.db.transaction(() => {
+      if (isDefault) {
+        this.db.query("UPDATE payment_methods SET is_default = 0").run();
+      }
+      const res = this.db
+        .query(
+          `INSERT INTO payment_methods (label, method_type, details, currency, is_default, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.label.trim(),
+          input.method_type ?? "bank",
+          input.details.trim(),
+          (input.currency ?? "").trim().toUpperCase(),
+          isDefault,
+          now,
+          now,
+        );
+      return Number(res.lastInsertRowid);
+    });
+    const id = runTx();
+    return this.getPaymentMethod(id)!;
+  }
+
+  updatePaymentMethod(id: number, patch: Partial<PaymentMethodInput>): PaymentMethodRow | null {
+    const cur = this.getPaymentMethod(id);
+    if (!cur) return null;
+    const now = Date.now();
+    const nextDefault = patch.is_default !== undefined ? (patch.is_default ? 1 : 0) : cur.is_default;
+    const runTx = this.db.transaction(() => {
+      if (nextDefault === 1) {
+        this.db.query("UPDATE payment_methods SET is_default = 0 WHERE id != ?").run(id);
+      }
+      this.db
+        .query(
+          `UPDATE payment_methods
+           SET label = ?, method_type = ?, details = ?, currency = ?, is_default = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(
+          (patch.label ?? cur.label).trim(),
+          patch.method_type ?? cur.method_type,
+          (patch.details ?? cur.details).trim(),
+          (patch.currency ?? cur.currency).trim().toUpperCase(),
+          nextDefault,
+          now,
+          id,
+        );
+    });
+    runTx();
+    return this.getPaymentMethod(id);
+  }
+
+  deletePaymentMethod(id: number): boolean {
+    const res = this.db.query("DELETE FROM payment_methods WHERE id = ?").run(id);
+    return res.changes > 0;
   }
 
   private allocateInvoiceNumber(): string {
@@ -607,7 +896,7 @@ export class InvoiceStore {
           totals.shipping,
           totals.total,
           input.notes ?? profile.default_notes,
-          input.payment_details ?? profile.payment_details,
+          input.payment_details ?? this.getDefaultPaymentMethod()?.details ?? profile.payment_details,
           paidAt,
           now,
           now,
@@ -783,6 +1072,25 @@ export class InvoiceStore {
       invoice_prefix: "INV-",
       accent_color: "#E8532A",
     });
+
+    if (this.listPaymentMethods().length === 0) {
+      this.createPaymentMethod({
+        label: "US ACH / Wire (Mercury)",
+        method_type: "bank",
+        currency: "USD",
+        is_default: true,
+        details:
+          "ACH / Wire Transfer\nBank: Mercury / Choice Financial Group\nRouting: 091311229 · Account: 2024981104\nReference: Include invoice number",
+      });
+      this.createPaymentMethod({
+        label: "EU SEPA Transfer (Wise)",
+        method_type: "sepa",
+        currency: "EUR",
+        is_default: false,
+        details:
+          "SEPA Bank Transfer (EUR)\nAccount Holder: Northstar Systems Studio\nIBAN: BE68 9670 1234 5678 · BIC: TRWIBEB1XXX\nReference: Include invoice number",
+      });
+    }
 
     const today = formatIsoDate();
     const acme = this.createClient({

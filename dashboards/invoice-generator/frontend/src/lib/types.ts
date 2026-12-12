@@ -1,5 +1,8 @@
 export type DiscountType = "percent" | "fixed";
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "void";
+export type HeaderStyle = "bar" | "banner" | "minimal";
+export type FontStyle = "sans" | "serif" | "mono";
+export type PaymentMethodType = "bank" | "sepa" | "paypal" | "card" | "crypto" | "other";
 
 export interface BusinessProfile {
   company_name: string;
@@ -17,6 +20,32 @@ export interface BusinessProfile {
   invoice_prefix: string;
   next_number: number;
   accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+  logo_url: string;
+  updated_at: number;
+}
+
+export interface BrandingPresetRow {
+  id: number;
+  name: string;
+  accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+  logo_url: string;
+  is_builtin: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PaymentMethodRow {
+  id: number;
+  label: string;
+  method_type: PaymentMethodType;
+  details: string;
+  currency: string;
+  is_default: number;
+  created_at: number;
   updated_at: number;
 }
 

@@ -20,8 +20,30 @@ function safeAccent(color: string): string {
   return /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : "#E8532A";
 }
 
+function safeLogoUrl(url: string | undefined): string {
+  const trimmed = (url ?? "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("data:image/")) {
+    return trimmed;
+  }
+  return "";
+}
+
+function fontStack(fontStyle: BusinessProfile["font_style"] | undefined): string {
+  if (fontStyle === "serif") {
+    return 'Georgia, Cambria, "Times New Roman", Times, serif';
+  }
+  if (fontStyle === "mono") {
+    return 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  }
+  return '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
+}
+
 export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfile): string {
   const accent = safeAccent(profile.accent_color);
+  const headerStyle = profile.header_style ?? "bar";
+  const family = fontStack(profile.font_style);
+  const logoUrl = safeLogoUrl(profile.logo_url);
   const fmt = (n: number) => formatMoney(n, invoice.currency);
 
   const itemRows = invoice.items
@@ -58,7 +80,7 @@ export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfi
       padding: 36px 24px;
       background: #F4F3F0;
       color: #17150F;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      font-family: ${family};
       font-size: 13.5px;
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
@@ -69,16 +91,28 @@ export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfi
       background: #FFFFFF;
       border-radius: 10px;
       box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
-      padding: 48px 52px;
-      border-top: 5px solid ${accent};
+      overflow: hidden;
+      ${headerStyle === "bar" ? `border-top: 5px solid ${accent};` : ""}
+    }
+    .body-pad {
+      padding: 40px 52px 48px;
     }
     .header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 24px;
-      margin-bottom: 36px;
+      ${
+        headerStyle === "banner"
+          ? `background: ${accent}; color: #FFFFFF; padding: 36px 52px; margin-bottom: 0;`
+          : headerStyle === "minimal"
+            ? `padding: 40px 52px 24px; border-bottom: 1px solid #EAE8E3;`
+            : `padding: 44px 52px 12px;`
+      }
     }
+    .header .muted { color: ${headerStyle === "banner" ? "rgba(255,255,255,0.82)" : "#66635C"}; }
+    .header .inv-label { color: ${headerStyle === "banner" ? "rgba(255,255,255,0.85)" : accent}; }
+    .logo { max-height: 44px; max-width: 160px; object-fit: contain; margin-bottom: 10px; display: block; }
     .brand h1 {
       margin: 0 0 6px;
       font-size: 22px;
@@ -187,7 +221,8 @@ export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfi
     }
     @media print {
       body { background: #FFFFFF; padding: 0; }
-      .sheet { box-shadow: none; border-radius: 0; max-width: none; padding: 24px 28px; }
+      .sheet { box-shadow: none; border-radius: 0; max-width: none; }
+      .body-pad { padding: 24px 28px; }
     }
   </style>
 </head>
@@ -195,6 +230,7 @@ export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfi
   <div class="sheet">
     <div class="header">
       <div class="brand">
+        ${logoUrl ? `<img class="logo" src="${escapeHtml(logoUrl)}" alt="" />` : ""}
         <h1>${escapeHtml(invoice.issuer_name || profile.company_name || "Invoice")}</h1>
         <div class="muted">
           ${invoice.issuer_address ? `<div>${nl2br(invoice.issuer_address)}</div>` : ""}
@@ -214,6 +250,7 @@ export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfi
       </div>
     </div>
 
+    <div class="body-pad">
     <div class="parties">
       <div>
         <div class="section-title">Bill To</div>
@@ -284,6 +321,7 @@ export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfi
             : ""
         }
       </div>
+    </div>
     </div>
   </div>
 </body>

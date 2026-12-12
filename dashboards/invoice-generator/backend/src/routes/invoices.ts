@@ -42,6 +42,10 @@ const createInvoiceSchema = z.object({
 
 const updateInvoiceSchema = createInvoiceSchema.partial();
 
+const headerStyleEnum = z.enum(["bar", "banner", "minimal"]);
+const fontStyleEnum = z.enum(["sans", "serif", "mono"]);
+const paymentMethodTypeEnum = z.enum(["bank", "sepa", "paypal", "card", "crypto", "other"]);
+
 const profileSchema = z.object({
   company_name: z.string().trim().min(1).optional(),
   contact_name: z.string().optional(),
@@ -58,6 +62,25 @@ const profileSchema = z.object({
   invoice_prefix: z.string().trim().min(1).max(20).optional(),
   next_number: z.coerce.number().int().min(1).optional(),
   accent_color: z.string().regex(/^#[0-9a-fA-F]{3,8}$/).optional(),
+  header_style: headerStyleEnum.optional(),
+  font_style: fontStyleEnum.optional(),
+  logo_url: z.string().optional(),
+});
+
+const brandingPresetSchema = z.object({
+  name: z.string().trim().min(1, "Preset name is required"),
+  accent_color: z.string().regex(/^#[0-9a-fA-F]{3,8}$/, "Accent color must be a hex color"),
+  header_style: headerStyleEnum.optional(),
+  font_style: fontStyleEnum.optional(),
+  logo_url: z.string().optional(),
+});
+
+const paymentMethodSchema = z.object({
+  label: z.string().trim().min(1, "Label is required"),
+  method_type: paymentMethodTypeEnum.optional(),
+  details: z.string().trim().min(1, "Payment details are required"),
+  currency: z.string().optional(),
+  is_default: z.boolean().optional(),
 });
 
 const clientSchema = z.object({
@@ -97,6 +120,86 @@ export function createInvoiceRoutes(storeProvider: () => InvoiceStore = getStore
       }
       const profile = storeProvider().updateProfile(parsed.data);
       return c.json({ profile });
+    })
+
+    // ---- Branding Presets ----
+    .get("/branding-presets", (c) => {
+      return c.json({ presets: storeProvider().listBrandingPresets() });
+    })
+
+    .post("/branding-presets", async (c) => {
+      const body = await c.req.json().catch(() => null);
+      const parsed = brandingPresetSchema.safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid branding preset" }, 400);
+      }
+      const preset = storeProvider().createBrandingPreset(parsed.data);
+      return c.json({ preset }, 201);
+    })
+
+    .put("/branding-presets/:id", async (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid preset id" }, 400);
+      const body = await c.req.json().catch(() => null);
+      const parsed = brandingPresetSchema.partial().safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid branding preset" }, 400);
+      }
+      const preset = storeProvider().updateBrandingPreset(id, parsed.data);
+      if (!preset) return c.json({ error: "Branding preset not found" }, 404);
+      return c.json({ preset });
+    })
+
+    .post("/branding-presets/:id/apply", (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid preset id" }, 400);
+      const applied = storeProvider().applyBrandingPreset(id);
+      if (!applied) return c.json({ error: "Branding preset not found" }, 404);
+      return c.json(applied);
+    })
+
+    .delete("/branding-presets/:id", (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid preset id" }, 400);
+      const deleted = storeProvider().deleteBrandingPreset(id);
+      if (!deleted) return c.json({ error: "Branding preset not found" }, 404);
+      return c.json({ ok: true });
+    })
+
+    // ---- Saved Payment Methods ----
+    .get("/payment-methods", (c) => {
+      return c.json({ payment_methods: storeProvider().listPaymentMethods() });
+    })
+
+    .post("/payment-methods", async (c) => {
+      const body = await c.req.json().catch(() => null);
+      const parsed = paymentMethodSchema.safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid payment method" }, 400);
+      }
+      const payment_method = storeProvider().createPaymentMethod(parsed.data);
+      return c.json({ payment_method }, 201);
+    })
+
+    .put("/payment-methods/:id", async (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid payment method id" }, 400);
+      const body = await c.req.json().catch(() => null);
+      const parsed = paymentMethodSchema.partial().safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid payment method" }, 400);
+      }
+      const payment_method = storeProvider().updatePaymentMethod(id, parsed.data);
+      if (!payment_method) return c.json({ error: "Payment method not found" }, 404);
+      return c.json({ payment_method });
+    })
+
+    .delete("/payment-methods/:id", (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid payment method id" }, 400);
+      const deleted = storeProvider().deletePaymentMethod(id);
+      if (!deleted) return c.json({ error: "Payment method not found" }, 404);
+      return c.json({ ok: true });
     })
 
     // ---- Clients ----

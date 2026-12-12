@@ -60,64 +60,100 @@ export function InvoicePaper({
     profile?.accent_color && /^#[0-9a-fA-F]{3,8}$/.test(profile.accent_color)
       ? profile.accent_color
       : "#E8532A";
+  const headerStyle = profile?.header_style ?? "bar";
+  const fontStyle = profile?.font_style ?? "sans";
+  const logoUrl = profile?.logo_url?.trim() || "";
+  const fontFamily =
+    fontStyle === "serif"
+      ? 'Georgia, Cambria, "Times New Roman", Times, serif'
+      : fontStyle === "mono"
+        ? "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+        : '"Geist", system-ui, -apple-system, sans-serif';
   const totals = computeLiveTotals(invoice);
   const fmt = (n: number) => formatMoney(n, invoice.currency);
+  const isBanner = headerStyle === "banner";
 
   return (
     <div
       className={`print-only-sheet bg-white text-[#17150F] rounded-lg shadow-lg border border-black/10 overflow-hidden ${className}`}
-      style={{ borderTop: `5px solid ${accent}` }}
+      style={{
+        borderTop: headerStyle === "bar" ? `5px solid ${accent}` : undefined,
+        fontFamily,
+      }}
     >
-      <div className="p-8 sm:p-10 space-y-7 text-[13px] leading-relaxed">
-        {/* Header */}
-        <div className="flex flex-wrap justify-between items-start gap-6">
-          <div className="space-y-1 max-w-sm">
-            <h2 className="text-xl font-bold tracking-tight text-[#17150F]">
-              {invoice.issuer_name || profile?.company_name || "Your Business"}
-            </h2>
-            {invoice.issuer_address && (
-              <p className="text-[#66635C] whitespace-pre-line">{invoice.issuer_address}</p>
-            )}
-            <div className="text-[#66635C] space-y-0.5">
-              {invoice.issuer_email && <div>{invoice.issuer_email}</div>}
-              {invoice.issuer_phone && <div>{invoice.issuer_phone}</div>}
-              {invoice.issuer_tax_id && <div>Tax ID: {invoice.issuer_tax_id}</div>}
-            </div>
-          </div>
-
-          <div className="text-right space-y-1.5">
-            <div
-              className="text-[11px] font-bold uppercase tracking-[0.14em]"
-              style={{ color: accent }}
-            >
-              Invoice
-            </div>
-            <div className="text-2xl font-bold tracking-tight text-[#17150F]">
-              {invoice.invoice_number || "DRAFT"}
-            </div>
-            {invoice.effective_status === "paid" && (
-              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E6F7EE] text-[#15803D]">
-                Paid
-              </span>
-            )}
-            {invoice.effective_status === "overdue" && (
-              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#FDECEC] text-[#B91C1C]">
-                Overdue
-              </span>
-            )}
-            {invoice.effective_status === "void" && (
-              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EFEFEF] text-[#525252]">
-                Void
-              </span>
-            )}
-            <div className="grid grid-cols-2 gap-x-5 gap-y-1 pt-2 text-xs text-right">
-              <span className="text-[#7A766E]">Issue date</span>
-              <span className="font-semibold text-[#17150F]">{invoice.issue_date || "—"}</span>
-              <span className="text-[#7A766E]">Due date</span>
-              <span className="font-semibold text-[#17150F]">{invoice.due_date || "—"}</span>
-            </div>
+      {/* Header */}
+      <div
+        className={`flex flex-wrap justify-between items-start gap-6 text-[13px] leading-relaxed ${
+          isBanner
+            ? "px-8 sm:px-10 py-7 text-white"
+            : headerStyle === "minimal"
+              ? "px-8 sm:px-10 pt-8 pb-5 border-b border-[#EAE8E3]"
+              : "px-8 sm:px-10 pt-8 sm:pt-10 pb-2"
+        }`}
+        style={isBanner ? { backgroundColor: accent } : undefined}
+      >
+        <div className="space-y-1 max-w-sm">
+          {logoUrl && (
+            <img
+              src={logoUrl}
+              alt=""
+              className="max-h-10 max-w-[150px] object-contain mb-2 block"
+            />
+          )}
+          <h2 className={`text-xl font-bold tracking-tight ${isBanner ? "text-white" : "text-[#17150F]"}`}>
+            {invoice.issuer_name || profile?.company_name || "Your Business"}
+          </h2>
+          {invoice.issuer_address && (
+            <p className={`whitespace-pre-line ${isBanner ? "text-white/80" : "text-[#66635C]"}`}>
+              {invoice.issuer_address}
+            </p>
+          )}
+          <div className={`space-y-0.5 ${isBanner ? "text-white/80" : "text-[#66635C]"}`}>
+            {invoice.issuer_email && <div>{invoice.issuer_email}</div>}
+            {invoice.issuer_phone && <div>{invoice.issuer_phone}</div>}
+            {invoice.issuer_tax_id && <div>Tax ID: {invoice.issuer_tax_id}</div>}
           </div>
         </div>
+
+        <div className="text-right space-y-1.5">
+          <div
+            className="text-[11px] font-bold uppercase tracking-[0.14em]"
+            style={{ color: isBanner ? "rgba(255,255,255,0.85)" : accent }}
+          >
+            Invoice
+          </div>
+          <div className={`text-2xl font-bold tracking-tight ${isBanner ? "text-white" : "text-[#17150F]"}`}>
+            {invoice.invoice_number || "DRAFT"}
+          </div>
+          {invoice.effective_status === "paid" && (
+            <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E6F7EE] text-[#15803D]">
+              Paid
+            </span>
+          )}
+          {invoice.effective_status === "overdue" && (
+            <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#FDECEC] text-[#B91C1C]">
+              Overdue
+            </span>
+          )}
+          {invoice.effective_status === "void" && (
+            <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EFEFEF] text-[#525252]">
+              Void
+            </span>
+          )}
+          <div className="grid grid-cols-2 gap-x-5 gap-y-1 pt-2 text-xs text-right">
+            <span className={isBanner ? "text-white/75" : "text-[#7A766E]"}>Issue date</span>
+            <span className={`font-semibold ${isBanner ? "text-white" : "text-[#17150F]"}`}>
+              {invoice.issue_date || "—"}
+            </span>
+            <span className={isBanner ? "text-white/75" : "text-[#7A766E]"}>Due date</span>
+            <span className={`font-semibold ${isBanner ? "text-white" : "text-[#17150F]"}`}>
+              {invoice.due_date || "—"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="p-8 sm:p-10 pt-6 space-y-7 text-[13px] leading-relaxed">
 
         {/* Bill To + Amount Due */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-5 border-y border-[#EAE8E3]">

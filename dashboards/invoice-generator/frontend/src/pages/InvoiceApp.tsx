@@ -4,11 +4,13 @@ import {
   AlertCircle,
   CheckCircle2,
   Copy,
+  CreditCard,
   Download,
   Eye,
   FileSpreadsheet,
   FileText,
   Moon,
+  Palette,
   PenLine,
   Plus,
   Printer,
@@ -25,9 +27,9 @@ import {
 import { ClientsModal } from "@/components/ClientsModal";
 import { InvoiceEditor, type InvoiceFormState } from "@/components/InvoiceEditor";
 import { InvoicePaper } from "@/components/InvoicePaper";
-import { SettingsModal } from "@/components/SettingsModal";
+import { SettingsModal, type SettingsTab } from "@/components/SettingsModal";
 import { invoiceApi } from "@/lib/api";
-import type { BusinessProfile, InvoiceDetail, InvoiceStatus } from "@/lib/types";
+import type { BusinessProfile, InvoiceDetail, InvoiceStatus, PaymentMethodRow } from "@/lib/types";
 import { cn, formatMoney } from "@/lib/utils";
 
 type StatusFilter = "all" | "draft" | "sent" | "paid" | "overdue" | "void";
@@ -43,7 +45,10 @@ function addDays(iso: string, days: number): string {
   return new Date(ms + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-function emptyFormFromProfile(profile?: BusinessProfile | null): InvoiceFormState {
+function emptyFormFromProfile(
+  profile?: BusinessProfile | null,
+  defaultPaymentMethod?: PaymentMethodRow | null,
+): InvoiceFormState {
   const issue = isoToday();
   const due = addDays(issue, profile?.default_due_days ?? 14);
   return {
@@ -70,7 +75,7 @@ function emptyFormFromProfile(profile?: BusinessProfile | null): InvoiceFormStat
     tax_rate: profile?.default_tax_rate ?? 0,
     shipping: 0,
     notes: profile?.default_notes || "",
-    payment_details: profile?.payment_details || "",
+    payment_details: defaultPaymentMethod?.details || profile?.payment_details || "",
     items: [{ description: "", quantity: 1, unit: "hrs", unit_price: 0 }],
   };
 }
@@ -136,7 +141,7 @@ export default function InvoiceApp() {
   const [form, setForm] = useState<InvoiceFormState | null>(null);
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const [showClients, setShowClients] = useState(false);
 
   useEffect(() => {
@@ -161,6 +166,16 @@ export default function InvoiceApp() {
     queryFn: () => invoiceApi.listClients(),
   });
 
+  const brandingPresetsQuery = useQuery({
+    queryKey: ["branding-presets"],
+    queryFn: () => invoiceApi.listBrandingPresets(),
+  });
+
+  const paymentMethodsQuery = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: () => invoiceApi.listPaymentMethods(),
+  });
+
   const invoicesQuery = useQuery({
     queryKey: ["invoices", statusFilter, search],
     queryFn: () => invoiceApi.listInvoices({ status: statusFilter, search }),
@@ -180,6 +195,8 @@ export default function InvoiceApp() {
 
   const profile = profileQuery.data?.profile ?? null;
   const clients = clientsQuery.data?.clients ?? [];
+  const brandingPresets = brandingPresetsQuery.data?.presets ?? [];
+  const paymentMethods = paymentMethodsQuery.data?.payment_methods ?? [];
   const invoices = invoicesQuery.data?.invoices ?? [];
   const summary = invoicesQuery.data?.summary ?? null;
 
@@ -202,6 +219,8 @@ export default function InvoiceApp() {
     qc.invalidateQueries({ queryKey: ["invoices"] });
     qc.invalidateQueries({ queryKey: ["clients"] });
     qc.invalidateQueries({ queryKey: ["profile"] });
+    qc.invalidateQueries({ queryKey: ["branding-presets"] });
+    qc.invalidateQueries({ queryKey: ["payment-methods"] });
     if (selectedId !== null) {
       qc.invalidateQueries({ queryKey: ["invoice", selectedId] });
     }
@@ -308,8 +327,8 @@ export default function InvoiceApp() {
     mutationFn: (patch: Partial<BusinessProfile>) => invoiceApi.updateProfile(patch),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["profile"] });
-      setShowSettings(false);
-      notify("Business profile updated");
+      setSettingsTab(null);
+      notify("Settings saved");
     },
     onError: (err) => notify(err instanceof Error ? err.message : "Profile save failed", "err"),
   });
@@ -317,7 +336,8 @@ export default function InvoiceApp() {
   const startNewInvoice = () => {
     setCreatingNew(true);
     setSelectedId(null);
-    setForm(emptyFormFromProfile(profile));
+    const defaultPm = paymentMethods.find((m) => m.is_default === 1) ?? null;
+    setForm(emptyFormFromProfile(profile, defaultPm));
     setDirty(true);
     if (workspaceMode === "preview") setWorkspaceMode("split");
   };
@@ -381,6 +401,22 @@ export default function InvoiceApp() {
           </a>
           <button
             type="button"
+            onClick={() => setSettingsTab("branding")}
+            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
+            title="Branding Presets"
+          >
+            <Palette className="h-3.5 w-3.5 text-primary" /> Branding
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsTab("payments")}
+            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
+            title="Saved Payment Methods"
+          >
+            <CreditCard className="h-3.5 w-3.5 text-muted-foreground" /> Payments
+          </button>
+          <button
+            type="button"
             onClick={() => setShowClients(true)}
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
           >
@@ -389,9 +425,9 @@ export default function InvoiceApp() {
           </button>
           <button
             type="button"
-            onClick={() => setShowSettings(true)}
+            onClick={() => setSettingsTab("profile")}
             className="p-1.5 rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
-            title="Business Profile & AI Assistant Settings"
+            title="Business Profile, Branding, Payments & AI Settings"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -730,6 +766,8 @@ export default function InvoiceApp() {
                       <InvoiceEditor
                         form={form}
                         clients={clients}
+                        paymentMethods={paymentMethods}
+                        onManagePaymentMethods={() => setSettingsTab("payments")}
                         onChange={(next) => {
                           setForm(next);
                           setDirty(true);
@@ -791,13 +829,46 @@ export default function InvoiceApp() {
       )}
 
       {/* Modals */}
-      {showSettings && profile && (
+      {settingsTab && profile && (
         <SettingsModal
+          initialTab={settingsTab}
           profile={profile}
+          brandingPresets={brandingPresets}
+          paymentMethods={paymentMethods}
           supportingParts={supportingPartsQuery.data ?? null}
           saving={profileMutation.isPending}
-          onSave={(patch) => profileMutation.mutate(patch)}
-          onClose={() => setShowSettings(false)}
+          onSaveProfile={(patch) => profileMutation.mutate(patch)}
+          onApplyPreset={async (id) => {
+            const res = await invoiceApi.applyBrandingPreset(id);
+            qc.invalidateQueries({ queryKey: ["profile"] });
+            notify(`Applied preset "${res.preset.name}"`);
+          }}
+          onCreatePreset={async (input) => {
+            const res = await invoiceApi.createBrandingPreset(input);
+            qc.invalidateQueries({ queryKey: ["branding-presets"] });
+            notify(`Saved preset "${res.preset.name}"`);
+          }}
+          onDeletePreset={async (id) => {
+            await invoiceApi.deleteBrandingPreset(id);
+            qc.invalidateQueries({ queryKey: ["branding-presets"] });
+            notify("Preset deleted");
+          }}
+          onCreatePaymentMethod={async (input) => {
+            const res = await invoiceApi.createPaymentMethod(input);
+            qc.invalidateQueries({ queryKey: ["payment-methods"] });
+            notify(`Saved payment method "${res.payment_method.label}"`);
+          }}
+          onSetDefaultPaymentMethod={async (id) => {
+            await invoiceApi.updatePaymentMethod(id, { is_default: true });
+            qc.invalidateQueries({ queryKey: ["payment-methods"] });
+            notify("Updated default payment method");
+          }}
+          onDeletePaymentMethod={async (id) => {
+            await invoiceApi.deletePaymentMethod(id);
+            qc.invalidateQueries({ queryKey: ["payment-methods"] });
+            notify("Payment method removed");
+          }}
+          onClose={() => setSettingsTab(null)}
         />
       )}
 

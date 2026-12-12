@@ -1,13 +1,18 @@
 // Relative-path API helper — one origin, `/api` is served by the sibling backend hive service.
 
 import type {
+  BrandingPresetRow,
   BusinessProfile,
   ClientRow,
+  FontStyle,
+  HeaderStyle,
   InvoiceDetail,
   InvoicePayload,
   InvoiceRow,
   InvoiceStatus,
   InvoiceSummaryStats,
+  PaymentMethodRow,
+  PaymentMethodType,
   SupportingPartsStatus,
 } from "./types";
 
@@ -38,6 +43,58 @@ export const invoiceApi = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(patch),
     }),
+
+  listBrandingPresets: () => reqJson<{ presets: BrandingPresetRow[] }>("/branding-presets"),
+  createBrandingPreset: (input: {
+    name: string;
+    accent_color: string;
+    header_style?: HeaderStyle;
+    font_style?: FontStyle;
+    logo_url?: string;
+  }) =>
+    reqJson<{ preset: BrandingPresetRow }>("/branding-presets", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+  applyBrandingPreset: (id: number) =>
+    reqJson<{ preset: BrandingPresetRow; profile: BusinessProfile }>(
+      `/branding-presets/${id}/apply`,
+      { method: "POST" },
+    ),
+  deleteBrandingPreset: (id: number) =>
+    reqJson<{ ok: boolean }>(`/branding-presets/${id}`, { method: "DELETE" }),
+
+  listPaymentMethods: () => reqJson<{ payment_methods: PaymentMethodRow[] }>("/payment-methods"),
+  createPaymentMethod: (input: {
+    label: string;
+    method_type?: PaymentMethodType;
+    details: string;
+    currency?: string;
+    is_default?: boolean;
+  }) =>
+    reqJson<{ payment_method: PaymentMethodRow }>("/payment-methods", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+  updatePaymentMethod: (
+    id: number,
+    patch: {
+      label?: string;
+      method_type?: PaymentMethodType;
+      details?: string;
+      currency?: string;
+      is_default?: boolean;
+    },
+  ) =>
+    reqJson<{ payment_method: PaymentMethodRow }>(`/payment-methods/${id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  deletePaymentMethod: (id: number) =>
+    reqJson<{ ok: boolean }>(`/payment-methods/${id}`, { method: "DELETE" }),
 
   getSupportingParts: () => reqJson<SupportingPartsStatus>("/supporting-parts"),
 

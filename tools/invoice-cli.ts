@@ -17,6 +17,10 @@ USAGE:
   invoice-cli profile
   invoice-cli clients list
   invoice-cli clients create '<json>'
+  invoice-cli branding list
+  invoice-cli branding apply <id>
+  invoice-cli payment-methods list
+  invoice-cli payment-methods create '<json>'
 
 CREATE PAYLOAD (JSON):
   client_id       number      Optional existing client ID (auto-fills client fields)
@@ -154,6 +158,42 @@ export async function runCli(
         return 0;
       }
       throw new Error(`Unknown clients subcommand: ${sub}`);
+    }
+
+    if (cmd === "branding") {
+      const sub = argv[1] ?? "list";
+      if (sub === "list") {
+        const data = await apiJson(baseUrl, "/api/branding-presets");
+        out(JSON.stringify(data, null, 2));
+        return 0;
+      }
+      if (sub === "apply") {
+        const id = parseIdArg(argv[2], "branding preset");
+        const data = await apiJson(baseUrl, `/api/branding-presets/${id}/apply`, { method: "POST" });
+        out(JSON.stringify(data, null, 2));
+        return 0;
+      }
+      throw new Error(`Unknown branding subcommand: ${sub}`);
+    }
+
+    if (cmd === "payment-methods") {
+      const sub = argv[1] ?? "list";
+      if (sub === "list") {
+        const data = await apiJson(baseUrl, "/api/payment-methods");
+        out(JSON.stringify(data, null, 2));
+        return 0;
+      }
+      if (sub === "create") {
+        const payload = parseJsonArg(argv[2], "payment method");
+        const data = await apiJson(baseUrl, "/api/payment-methods", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        out(JSON.stringify(data, null, 2));
+        return 0;
+      }
+      throw new Error(`Unknown payment-methods subcommand: ${sub}`);
     }
 
     if (cmd === "list") {

@@ -1,5 +1,11 @@
-import { Plus, Trash2 } from "lucide-react";
-import type { ClientRow, DiscountType, InvoiceStatus, LineItemDraft } from "@/lib/types";
+import { CreditCard, Plus, Trash2 } from "lucide-react";
+import type {
+  ClientRow,
+  DiscountType,
+  InvoiceStatus,
+  LineItemDraft,
+  PaymentMethodRow,
+} from "@/lib/types";
 import { formatMoney, roundMoney } from "@/lib/utils";
 import { computeLiveTotals, type PreviewInvoiceData } from "./InvoicePaper";
 
@@ -13,6 +19,8 @@ export interface InvoiceFormState extends PreviewInvoiceData {
 interface InvoiceEditorProps {
   form: InvoiceFormState;
   clients: ClientRow[];
+  paymentMethods: PaymentMethodRow[];
+  onManagePaymentMethods?: () => void;
   onChange: (next: InvoiceFormState) => void;
 }
 
@@ -20,7 +28,13 @@ const inputCls =
   "w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring";
 const labelCls = "block text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1";
 
-export function InvoiceEditor({ form, clients, onChange }: InvoiceEditorProps) {
+export function InvoiceEditor({
+  form,
+  clients,
+  paymentMethods,
+  onManagePaymentMethods,
+  onChange,
+}: InvoiceEditorProps) {
   const totals = computeLiveTotals(form);
   const fmt = (n: number) => formatMoney(n, form.currency);
 
@@ -366,8 +380,38 @@ export function InvoiceEditor({ form, clients, onChange }: InvoiceEditorProps) {
 
       {/* Payment & Notes */}
       <section className="rounded-lg border border-border bg-card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className={labelCls}>Payment Instructions</label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label className={`${labelCls} mb-0`}>Payment Instructions</label>
+            {onManagePaymentMethods && (
+              <button
+                type="button"
+                onClick={onManagePaymentMethods}
+                className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline cursor-pointer"
+              >
+                <CreditCard className="h-3 w-3" /> Manage saved
+              </button>
+            )}
+          </div>
+          {paymentMethods.length > 0 && (
+            <select
+              className={inputCls}
+              value=""
+              onChange={(e) => {
+                const pm = paymentMethods.find((m) => m.id === Number(e.target.value));
+                if (pm) patch({ payment_details: pm.details });
+              }}
+            >
+              <option value="">Insert saved payment method…</option>
+              {paymentMethods.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {pm.label}
+                  {pm.currency ? ` (${pm.currency})` : ""}
+                  {pm.is_default ? " ★" : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <textarea
             rows={3}
             className={inputCls}
@@ -379,7 +423,7 @@ export function InvoiceEditor({ form, clients, onChange }: InvoiceEditorProps) {
         <div>
           <label className={labelCls}>Notes / Terms</label>
           <textarea
-            rows={3}
+            rows={paymentMethods.length > 0 ? 5 : 3}
             className={inputCls}
             placeholder="Thank you for your business!"
             value={form.notes}

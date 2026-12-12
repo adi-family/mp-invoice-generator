@@ -168,11 +168,92 @@ describe("InvoiceStore & HTTP API", () => {
     expect(csv).toContain('"Acme, ""Inc."""');
   });
 
-  test("seedSampleData creates clients and invoices", () => {
+  test("seedSampleData creates clients, payment methods, and invoices", () => {
     store = new InvoiceStore(":memory:");
     const res = store.seedSampleData();
     expect(res.clientsCreated).toBe(3);
     expect(res.invoicesCreated).toBe(4);
     expect(store.listInvoices().length).toBe(4);
+    expect(store.listPaymentMethods().length).toBe(2);
+  });
+
+  test("supports branding presets CRUD and apply, plus saved payment methods CRUD and default selection", async () => {
+    store = new InvoiceStore(":memory:");
+    const app = createInvoiceRoutes(() => store!);
+
+    // Built-in branding presets are seeded automatically
+    const presetsRes = await app.request("/branding-presets");
+    expect(presetsRes.status).toBe(200);
+    const { presets } = (await presetsRes.json()) as {
+      presets: Array<{ id: number; name: string; accent_color: string }>;
+    };
+    expect(presets.length).toBeGreaterThanOrEqual(6);
+
+    // Create custom branding preset and apply it
+    const createPresetRes = await app.request("/branding-presets", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Custom Midnight",
+        accent_color: "#0F172A",
+        header_style: "banner",
+        font_style: "serif",
+        logo_url: "https://example.com/logo.svg",
+      }),
+    });
+    expect(createPresetRes.status).toBe(201);
+    const { preset } = (await createPresetRes.json()) as { preset: { id: number } };
+
+    const applyRes = await app.request(`/branding-presets/${preset.id}/apply`, { method: "POST" });
+    expect(applyRes.status).toBe(200);
+    const { profile } = (await applyRes.json()) as {
+      profile: { accent_color: string; header_style: string; font_style: string; logo_url: string };
+    };
+    expect(profile.accent_color).toBe("#0F172A");
+    expect(profile.header_style).toBe("banner");
+    expect(profile.font_style).toBe("serif");
+    expect(profile.logo_url).toBe("https://example.com/logo.svg");
+
+    // Saved payment methods: create two, second becomes default, new invoice inherits default
+    const pm1Res = await app.request("/payment-methods", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        label: "US ACH",
+        method_type: "bank",
+        currency: "USD",
+        details: "Routing 111 · Account 222",
+        is_default: true,
+      }),
+    });
+    expect(pm1Res.status).toBe(201);
+
+    const pm2Res = await app.request("/payment-methods", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        label: "EU SEPA",
+        method_type: "sepa",
+        currency: "EUR",
+        details: "IBAN DE89 3704 0044 0532 0130 00",
+        is_default: true,
+      }),
+    });
+    expect(pm2Res.status).toBe(201);
+
+    const pmList = store.listPaymentMethods();
+    expect(pmList.filter((m) => m.is_default === 1).length).toBe(1);
+    expect(store.getDefaultPaymentMethod()?.label).toBe("EU SEPA");
+
+    const inv = store.createInvoice({
+      items: [{ description: "Retainer", quantity: 1, unit_price: 500 }],
+    });
+    expect(inv.payment_details).toBe("IBAN DE89 3704 0044 0532 0130 00");
+
+    // HTML export reflects banner + serif + logo
+    const html = renderInvoiceHtml(inv, store.getProfile());
+    expect(html).toContain("#0F172A");
+    expect(html).toContain("Georgia");
+    expect(html).toContain("https://example.com/logo.svg");
   });
 });
