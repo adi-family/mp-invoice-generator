@@ -10,6 +10,7 @@ import {
   Plus,
   Star,
   Trash2,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -18,14 +19,16 @@ import type {
   BusinessInput,
   BusinessProfile,
   BusinessRow,
+  ClientRow,
   FontStyle,
   HeaderStyle,
   PaymentMethodRow,
   PaymentMethodType,
   SupportingPartsStatus,
 } from "@/lib/types";
+import { formatMoney } from "@/lib/utils";
 
-export type SettingsTab = "businesses" | "branding" | "payments" | "agent";
+export type SettingsTab = "businesses" | "branding" | "payments" | "clients" | "agent";
 
 interface SettingsModalProps {
   initialTab?: SettingsTab;
@@ -33,6 +36,7 @@ interface SettingsModalProps {
   businesses: BusinessRow[];
   brandingPresets: BrandingPresetRow[];
   paymentMethods: PaymentMethodRow[];
+  clients: ClientRow[];
   supportingParts: SupportingPartsStatus | null;
   saving: boolean;
   onSaveProfile: (patch: Partial<BusinessProfile>) => void;
@@ -57,6 +61,8 @@ interface SettingsModalProps {
   }) => Promise<void>;
   onSetDefaultPaymentMethod: (id: number) => Promise<void>;
   onDeletePaymentMethod: (id: number) => Promise<void>;
+  onCreateClient: (input: Partial<ClientRow> & { name: string }) => Promise<void>;
+  onDeleteClient: (id: number) => Promise<void>;
   onClose: () => void;
 }
 
@@ -160,6 +166,7 @@ export function SettingsModal({
   businesses,
   brandingPresets,
   paymentMethods,
+  clients,
   supportingParts,
   saving,
   onSaveProfile,
@@ -172,6 +179,8 @@ export function SettingsModal({
   onCreatePaymentMethod,
   onSetDefaultPaymentMethod,
   onDeletePaymentMethod,
+  onCreateClient,
+  onDeleteClient,
   onClose,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -192,6 +201,15 @@ export function SettingsModal({
   const [pmDetails, setPmDetails] = useState("");
   const [pmDefault, setPmDefault] = useState(paymentMethods.length === 0);
   const [pmBusy, setPmBusy] = useState(false);
+
+  // New client form
+  const [clientName, setClientName] = useState("");
+  const [clientCompany, setClientCompany] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientAddress, setClientAddress] = useState("");
+  const [clientTaxId, setClientTaxId] = useState("");
+  const [clientCurrency, setClientCurrency] = useState(profile.default_currency || "USD");
+  const [clientBusy, setClientBusy] = useState(false);
 
   const patch = (p: Partial<BusinessProfile>) => setDraft((cur) => ({ ...cur, ...p }));
   const patchBiz = (p: Partial<BusinessDraft>) =>
@@ -273,10 +291,34 @@ export function SettingsModal({
     }
   };
 
+  const handleAddClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientName.trim()) return;
+    setClientBusy(true);
+    try {
+      await onCreateClient({
+        name: clientName.trim(),
+        company: clientCompany,
+        email: clientEmail,
+        address: clientAddress,
+        tax_id: clientTaxId,
+        currency: clientCurrency,
+      });
+      setClientName("");
+      setClientCompany("");
+      setClientEmail("");
+      setClientAddress("");
+      setClientTaxId("");
+    } finally {
+      setClientBusy(false);
+    }
+  };
+
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: "businesses", label: `Presets (${businesses.length})`, icon: <Building2 className="h-3.5 w-3.5" /> },
     { id: "branding", label: "Designs", icon: <Palette className="h-3.5 w-3.5" /> },
     { id: "payments", label: "Payments", icon: <CreditCard className="h-3.5 w-3.5" /> },
+    { id: "clients", label: `Clients (${clients.length})`, icon: <Users className="h-3.5 w-3.5" /> },
     { id: "agent", label: "AI Agent", icon: <Bot className="h-3.5 w-3.5" /> },
   ];
 
@@ -997,6 +1039,120 @@ export function SettingsModal({
                           type="button"
                           onClick={() => onDeletePaymentMethod(pm.id)}
                           title="Delete payment method"
+                          className="p-1.5 rounded text-muted-foreground hover:text-destructive cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* CLIENTS TAB */}
+          {tab === "clients" && (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleAddClient}
+                className="rounded-lg border border-border bg-secondary/40 p-3.5 space-y-2.5"
+              >
+                <div className="text-xs font-semibold text-foreground">Add New Client</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    required
+                    className={inputCls}
+                    placeholder="Contact name *"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                  />
+                  <input
+                    className={inputCls}
+                    placeholder="Company"
+                    value={clientCompany}
+                    onChange={(e) => setClientCompany(e.target.value)}
+                  />
+                  <input
+                    type="email"
+                    className={inputCls}
+                    placeholder="Email"
+                    value={clientEmail}
+                    onChange={(e) => setClientEmail(e.target.value)}
+                  />
+                  <input
+                    className={`${inputCls} sm:col-span-2`}
+                    placeholder="Billing address"
+                    value={clientAddress}
+                    onChange={(e) => setClientAddress(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      className={inputCls}
+                      placeholder="Tax ID"
+                      value={clientTaxId}
+                      onChange={(e) => setClientTaxId(e.target.value)}
+                    />
+                    <input
+                      className="w-20 rounded-md border border-input bg-background px-2 py-1.5 text-sm uppercase"
+                      value={clientCurrency}
+                      onChange={(e) => setClientCurrency(e.target.value.toUpperCase())}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={clientBusy || !clientName.trim()}
+                    className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Client
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2">
+                {clients.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-6">
+                    No clients saved yet. Add one above to reuse their billing info across invoices.
+                  </p>
+                ) : (
+                  clients.map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-start justify-between gap-3 rounded-lg border border-border bg-background/60 p-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-foreground truncate">
+                          {c.company || c.name}
+                          {c.company && (
+                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                              · {c.name}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">
+                          {[c.email, c.tax_id].filter(Boolean).join(" · ") || "No email"}
+                        </div>
+                        {c.address && (
+                          <div className="text-xs text-muted-foreground/80 mt-0.5 whitespace-pre-line">
+                            {c.address}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right text-xs">
+                          <div className="font-semibold tabular-nums">
+                            {formatMoney(c.total_billed ?? 0, c.currency || "USD")}
+                          </div>
+                          <div className="text-muted-foreground">
+                            {c.invoice_count ?? 0} invoice{(c.invoice_count ?? 0) === 1 ? "" : "s"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteClient(c.id)}
+                          title="Delete client"
                           className="p-1.5 rounded text-muted-foreground hover:text-destructive cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

@@ -2,16 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
-  Building2,
   CheckCircle2,
   Copy,
-  CreditCard,
   Download,
   Eye,
   FileSpreadsheet,
   FileText,
   Moon,
-  Palette,
   PenLine,
   Plus,
   Printer,
@@ -21,10 +18,8 @@ import {
   Settings,
   Sun,
   Trash2,
-  Users,
 } from "lucide-react";
 
-import { ClientsModal } from "@/components/ClientsModal";
 import { InvoiceEditor, type InvoiceFormState } from "@/components/InvoiceEditor";
 import { InvoicePaper } from "@/components/InvoicePaper";
 import { SettingsModal, type SettingsTab } from "@/components/SettingsModal";
@@ -164,7 +159,6 @@ export default function InvoiceApp() {
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
-  const [showClients, setShowClients] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -435,42 +429,10 @@ export default function InvoiceApp() {
             type="button"
             onClick={() => setSettingsTab("businesses")}
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
-            title="Business + Design + Payment Presets"
+            title="Settings (Presets, Designs, Payments, Clients, AI Agent)"
           >
-            <Building2 className="h-3.5 w-3.5 text-primary" />
-            <span className="hidden sm:inline">Presets ({businesses.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsTab("branding")}
-            className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
-            title="Branding Presets"
-          >
-            <Palette className="h-3.5 w-3.5 text-muted-foreground" /> Designs
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsTab("payments")}
-            className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
-            title="Saved Payment Methods"
-          >
-            <CreditCard className="h-3.5 w-3.5 text-muted-foreground" /> Payments
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowClients(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
-          >
-            <Users className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="hidden sm:inline">Clients</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsTab("businesses")}
-            className="p-1.5 rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
-            title="Settings"
-          >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="hidden sm:inline">Settings</span>
           </button>
           <button
             type="button"
@@ -910,6 +872,7 @@ export default function InvoiceApp() {
           businesses={businesses}
           brandingPresets={brandingPresets}
           paymentMethods={paymentMethods}
+          clients={clients}
           supportingParts={supportingPartsQuery.data ?? null}
           saving={profileMutation.isPending}
           onSaveProfile={(patch) => profileMutation.mutate(patch)}
@@ -963,24 +926,17 @@ export default function InvoiceApp() {
             qc.invalidateQueries({ queryKey: ["payment-methods"] });
             notify("Payment method removed");
           }}
-          onClose={() => setSettingsTab(null)}
-        />
-      )}
-
-      {showClients && (
-        <ClientsModal
-          clients={clients}
-          onCreate={async (input) => {
+          onCreateClient={async (input) => {
             await invoiceApi.createClient(input);
             qc.invalidateQueries({ queryKey: ["clients"] });
             notify(`Added client ${input.name}`);
           }}
-          onDelete={async (id) => {
+          onDeleteClient={async (id) => {
             await invoiceApi.deleteClient(id);
             qc.invalidateQueries({ queryKey: ["clients"] });
             notify("Client removed");
           }}
-          onClose={() => setShowClients(false)}
+          onClose={() => setSettingsTab(null)}
         />
       )}
     </div>
