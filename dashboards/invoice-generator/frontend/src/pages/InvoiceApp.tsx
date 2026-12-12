@@ -163,6 +163,12 @@ export default function InvoiceApp() {
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const [showAssistantDrawer, setShowAssistantDrawer] = useState(false);
+  const [assistantMounted, setAssistantMounted] = useState(false);
+
+  const openAssistantDrawer = () => {
+    setAssistantMounted(true);
+    setShowAssistantDrawer(true);
+  };
 
   // Refresh invoices/clients/presets when the embedded ADI messenger finishes an agent run.
   useEffect(() => {
@@ -450,7 +456,7 @@ export default function InvoiceApp() {
             supportingPartsQuery.data.ready ? (
               <button
                 type="button"
-                onClick={() => setShowAssistantDrawer(true)}
+                onClick={openAssistantDrawer}
                 className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-primary/20 transition-colors cursor-pointer"
                 title={`Chat with ${supportingPartsQuery.data.agent.id ?? supportingPartsQuery.data.agent.name}`}
               >
@@ -911,10 +917,13 @@ export default function InvoiceApp() {
         </div>
       )}
 
-      {/* Embedded ADI Messenger Drawer */}
-      {showAssistantDrawer && (
+      {/* Embedded ADI Messenger Drawer — kept mounted after first open so closing never resets chat state */}
+      {assistantMounted && (
         <div
-          className="no-print fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs"
+          className={cn(
+            "no-print fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs",
+            !showAssistantDrawer && "hidden",
+          )}
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowAssistantDrawer(false);
           }}
