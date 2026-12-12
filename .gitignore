@@ -1,0 +1,12 @@
+.adi/
+config.toml
+data/
+dashboards/*/data/
+node_modules/
+dashboards/*/backend/node_modules/
+dashboards/*/frontend/node_modules/
+.DS_Store
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.tsbuildinfo

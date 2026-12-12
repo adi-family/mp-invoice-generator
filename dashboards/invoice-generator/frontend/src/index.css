@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+  --background: #FBFAF8;
+  --foreground: #17150F;
+  --card: #FFFFFF;
+  --card-foreground: #17150F;
+  --popover: #FFFFFF;
+  --popover-foreground: #17150F;
+  --primary: #D6431C;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F4F3F0;
+  --secondary-foreground: #17150F;
+  --muted: #F1EFEB;
+  --muted-foreground: #6F6C67;
+  --accent: #EBE8E2;
+  --accent-foreground: #17150F;
+  --destructive: #DC2626;
+  --border: rgba(0, 0, 0, 0.08);
+  --input: rgba(0, 0, 0, 0.14);
+  --ring: #D6431C;
+}
+
+.dark {
+  --background: #161616;
+  --foreground: #ECEAE6;
+  --card: #1E1E1E;
+  --card-foreground: #ECEAE6;
+  --popover: #1E1E1E;
+  --popover-foreground: #ECEAE6;
+  --primary: #E8532A;
+  --primary-foreground: #FFFFFF;
+  --secondary: #101010;
+  --secondary-foreground: #ECEAE6;
+  --muted: #1E1E1E;
+  --muted-foreground: #8C8881;
+  --accent: #232323;
+  --accent-foreground: #ECEAE6;
+  --destructive: #E25C5C;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #E8532A;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Geist", system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* Dedicated print layout: hide app chrome and print only the crisp white-paper invoice sheet. */
+@media print {
+  @page {
+    size: auto;
+    margin: 12mm;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    background: #ffffff !important;
+    color: #17150f !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-sheet {
+    display: block !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+}
