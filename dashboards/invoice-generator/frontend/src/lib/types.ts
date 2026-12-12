@@ -49,6 +49,62 @@ export interface PaymentMethodRow {
   updated_at: number;
 }
 
+export interface BusinessRow {
+  id: number;
+  name: string;
+  company_name: string;
+  contact_name: string;
+  email: string;
+  phone: string;
+  website: string;
+  address: string;
+  tax_id: string;
+  default_currency: string;
+  default_tax_rate: number;
+  default_due_days: number;
+  invoice_prefix: string;
+  next_number: number;
+  default_notes: string;
+  branding_preset_id: number | null;
+  accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+  logo_url: string;
+  default_payment_method_id: number | null;
+  payment_details: string;
+  is_default: number;
+  created_at: number;
+  updated_at: number;
+  branding_preset_name?: string | null;
+  payment_method_label?: string | null;
+  invoice_count?: number;
+}
+
+export interface BusinessInput {
+  name: string;
+  company_name: string;
+  contact_name?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
+  address?: string;
+  tax_id?: string;
+  default_currency?: string;
+  default_tax_rate?: number;
+  default_due_days?: number;
+  invoice_prefix?: string;
+  next_number?: number;
+  default_notes?: string;
+  branding_preset_id?: number | null;
+  accent_color?: string;
+  header_style?: HeaderStyle;
+  font_style?: FontStyle;
+  logo_url?: string;
+  default_payment_method_id?: number | null;
+  payment_details?: string;
+  is_default?: boolean;
+}
+
 export interface ClientRow {
   id: number;
   name: string;
@@ -83,6 +139,7 @@ export interface InvoiceRow {
   invoice_number: string;
   status: InvoiceStatus;
   effective_status: InvoiceStatus;
+  business_id: number | null;
   client_id: number | null;
   issue_date: string;
   due_date: string;
@@ -107,6 +164,10 @@ export interface InvoiceRow {
   total: number;
   notes: string;
   payment_details: string;
+  accent_color: string;
+  header_style: HeaderStyle | "";
+  font_style: FontStyle | "";
+  logo_url: string;
   paid_at: number | null;
   created_at: number;
   updated_at: number;
@@ -119,6 +180,7 @@ export interface InvoiceDetail extends InvoiceRow {
 export interface InvoicePayload {
   invoice_number?: string;
   status?: InvoiceStatus;
+  business_id?: number | null;
   client_id?: number | null;
   issue_date?: string;
   due_date?: string;
@@ -139,6 +201,10 @@ export interface InvoicePayload {
   shipping?: number;
   notes?: string;
   payment_details?: string;
+  accent_color?: string;
+  header_style?: HeaderStyle | "";
+  font_style?: FontStyle | "";
+  logo_url?: string;
   items: LineItemDraft[];
 }
 

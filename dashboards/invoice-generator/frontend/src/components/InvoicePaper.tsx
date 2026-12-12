@@ -1,4 +1,11 @@
-import type { BusinessProfile, DiscountType, InvoiceStatus, LineItemDraft } from "@/lib/types";
+import type {
+  BusinessProfile,
+  DiscountType,
+  FontStyle,
+  HeaderStyle,
+  InvoiceStatus,
+  LineItemDraft,
+} from "@/lib/types";
 import { formatMoney, roundMoney } from "@/lib/utils";
 
 export interface PreviewInvoiceData {
@@ -24,6 +31,10 @@ export interface PreviewInvoiceData {
   shipping: number;
   notes: string;
   payment_details: string;
+  accent_color?: string;
+  header_style?: HeaderStyle | "";
+  font_style?: FontStyle | "";
+  logo_url?: string;
   items: LineItemDraft[];
 }
 
@@ -56,13 +67,11 @@ export function InvoicePaper({
   profile?: BusinessProfile | null;
   className?: string;
 }) {
-  const accent =
-    profile?.accent_color && /^#[0-9a-fA-F]{3,8}$/.test(profile.accent_color)
-      ? profile.accent_color
-      : "#E8532A";
-  const headerStyle = profile?.header_style ?? "bar";
-  const fontStyle = profile?.font_style ?? "sans";
-  const logoUrl = profile?.logo_url?.trim() || "";
+  const rawAccent = invoice.accent_color || profile?.accent_color || "#E8532A";
+  const accent = /^#[0-9a-fA-F]{3,8}$/.test(rawAccent) ? rawAccent : "#E8532A";
+  const headerStyle = (invoice.header_style || profile?.header_style || "bar") as HeaderStyle;
+  const fontStyle = (invoice.font_style || profile?.font_style || "sans") as FontStyle;
+  const logoUrl = (invoice.logo_url ?? profile?.logo_url ?? "").trim();
   const fontFamily =
     fontStyle === "serif"
       ? 'Georgia, Cambria, "Times New Roman", Times, serif'

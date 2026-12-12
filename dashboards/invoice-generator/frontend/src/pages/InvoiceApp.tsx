@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
   Copy,
   CreditCard,
@@ -29,7 +30,13 @@ import { InvoiceEditor, type InvoiceFormState } from "@/components/InvoiceEditor
 import { InvoicePaper } from "@/components/InvoicePaper";
 import { SettingsModal, type SettingsTab } from "@/components/SettingsModal";
 import { invoiceApi } from "@/lib/api";
-import type { BusinessProfile, InvoiceDetail, InvoiceStatus, PaymentMethodRow } from "@/lib/types";
+import type {
+  BusinessProfile,
+  BusinessRow,
+  InvoiceDetail,
+  InvoiceStatus,
+  PaymentMethodRow,
+} from "@/lib/types";
 import { cn, formatMoney } from "@/lib/utils";
 
 type StatusFilter = "all" | "draft" | "sent" | "paid" | "overdue" | "void";
@@ -45,26 +52,31 @@ function addDays(iso: string, days: number): string {
   return new Date(ms + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-function emptyFormFromProfile(
+function emptyFormFromCombo(
+  business?: BusinessRow | null,
   profile?: BusinessProfile | null,
-  defaultPaymentMethod?: PaymentMethodRow | null,
+  paymentMethods: PaymentMethodRow[] = [],
 ): InvoiceFormState {
   const issue = isoToday();
-  const due = addDays(issue, profile?.default_due_days ?? 14);
+  const due = addDays(issue, business?.default_due_days ?? profile?.default_due_days ?? 14);
+  const linkedPm = business?.default_payment_method_id
+    ? paymentMethods.find((m) => m.id === business.default_payment_method_id)
+    : paymentMethods.find((m) => m.is_default === 1);
   return {
     id: null,
+    business_id: business?.id ?? null,
     client_id: null,
     invoice_number: "",
     status: "draft",
     effective_status: "draft",
     issue_date: issue,
     due_date: due,
-    currency: profile?.default_currency || "USD",
-    issuer_name: profile?.company_name || "",
-    issuer_email: profile?.email || "",
-    issuer_phone: profile?.phone || "",
-    issuer_address: profile?.address || "",
-    issuer_tax_id: profile?.tax_id || "",
+    currency: business?.default_currency || profile?.default_currency || "USD",
+    issuer_name: business?.company_name || profile?.company_name || "",
+    issuer_email: business?.email || profile?.email || "",
+    issuer_phone: business?.phone || profile?.phone || "",
+    issuer_address: business?.address || profile?.address || "",
+    issuer_tax_id: business?.tax_id || profile?.tax_id || "",
     client_name: "",
     client_company: "",
     client_email: "",
@@ -72,10 +84,15 @@ function emptyFormFromProfile(
     client_tax_id: "",
     discount_type: "percent",
     discount_value: 0,
-    tax_rate: profile?.default_tax_rate ?? 0,
+    tax_rate: business?.default_tax_rate ?? profile?.default_tax_rate ?? 0,
     shipping: 0,
-    notes: profile?.default_notes || "",
-    payment_details: defaultPaymentMethod?.details || profile?.payment_details || "",
+    notes: business?.default_notes || profile?.default_notes || "",
+    payment_details:
+      linkedPm?.details || business?.payment_details || profile?.payment_details || "",
+    accent_color: business?.accent_color || profile?.accent_color || "#E8532A",
+    header_style: business?.header_style || profile?.header_style || "bar",
+    font_style: business?.font_style || profile?.font_style || "sans",
+    logo_url: business?.logo_url || profile?.logo_url || "",
     items: [{ description: "", quantity: 1, unit: "hrs", unit_price: 0 }],
   };
 }
@@ -83,6 +100,7 @@ function emptyFormFromProfile(
 function detailToForm(inv: InvoiceDetail): InvoiceFormState {
   return {
     id: inv.id,
+    business_id: inv.business_id,
     client_id: inv.client_id,
     invoice_number: inv.invoice_number,
     status: inv.status,
@@ -106,6 +124,10 @@ function detailToForm(inv: InvoiceDetail): InvoiceFormState {
     shipping: inv.shipping,
     notes: inv.notes,
     payment_details: inv.payment_details,
+    accent_color: inv.accent_color,
+    header_style: inv.header_style,
+    font_style: inv.font_style,
+    logo_url: inv.logo_url,
     items:
       inv.items.length > 0
         ? inv.items.map((it) => ({
@@ -134,6 +156,7 @@ export default function InvoiceApp() {
     return saved ? saved === "dark" : true;
   });
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [businessFilter, setBusinessFilter] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [creatingNew, setCreatingNew] = useState(false);
@@ -161,6 +184,11 @@ export default function InvoiceApp() {
     queryFn: () => invoiceApi.getProfile(),
   });
 
+  const businessesQuery = useQuery({
+    queryKey: ["businesses"],
+    queryFn: () => invoiceApi.listBusinesses(),
+  });
+
   const clientsQuery = useQuery({
     queryKey: ["clients"],
     queryFn: () => invoiceApi.listClients(),
@@ -177,8 +205,13 @@ export default function InvoiceApp() {
   });
 
   const invoicesQuery = useQuery({
-    queryKey: ["invoices", statusFilter, search],
-    queryFn: () => invoiceApi.listInvoices({ status: statusFilter, search }),
+    queryKey: ["invoices", statusFilter, search, businessFilter],
+    queryFn: () =>
+      invoiceApi.listInvoices({
+        status: statusFilter,
+        search,
+        businessId: businessFilter ?? undefined,
+      }),
   });
 
   const detailQuery = useQuery({
@@ -194,6 +227,7 @@ export default function InvoiceApp() {
   });
 
   const profile = profileQuery.data?.profile ?? null;
+  const businesses = businessesQuery.data?.businesses ?? [];
   const clients = clientsQuery.data?.clients ?? [];
   const brandingPresets = brandingPresetsQuery.data?.presets ?? [];
   const paymentMethods = paymentMethodsQuery.data?.payment_methods ?? [];
@@ -217,6 +251,7 @@ export default function InvoiceApp() {
 
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ["invoices"] });
+    qc.invalidateQueries({ queryKey: ["businesses"] });
     qc.invalidateQueries({ queryKey: ["clients"] });
     qc.invalidateQueries({ queryKey: ["profile"] });
     qc.invalidateQueries({ queryKey: ["branding-presets"] });
@@ -235,6 +270,7 @@ export default function InvoiceApp() {
       const payload = {
         invoice_number: data.invoice_number.trim() || undefined,
         status: data.status,
+        business_id: data.business_id,
         client_id: data.client_id,
         issue_date: data.issue_date,
         due_date: data.due_date,
@@ -255,6 +291,10 @@ export default function InvoiceApp() {
         shipping: data.shipping,
         notes: data.notes,
         payment_details: data.payment_details,
+        accent_color: data.accent_color,
+        header_style: data.header_style,
+        font_style: data.font_style,
+        logo_url: data.logo_url,
         items: validItems,
       };
       if (data.id === null) {
@@ -336,8 +376,12 @@ export default function InvoiceApp() {
   const startNewInvoice = () => {
     setCreatingNew(true);
     setSelectedId(null);
-    const defaultPm = paymentMethods.find((m) => m.is_default === 1) ?? null;
-    setForm(emptyFormFromProfile(profile, defaultPm));
+    const activeBiz =
+      (businessFilter ? businesses.find((b) => b.id === businessFilter) : null) ??
+      businesses.find((b) => b.is_default === 1) ??
+      businesses[0] ??
+      null;
+    setForm(emptyFormFromCombo(activeBiz, profile, paymentMethods));
     setDirty(true);
     if (workspaceMode === "preview") setWorkspaceMode("split");
   };
@@ -401,16 +445,25 @@ export default function InvoiceApp() {
           </a>
           <button
             type="button"
+            onClick={() => setSettingsTab("businesses")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
+            title="Business + Design + Payment Combos"
+          >
+            <Building2 className="h-3.5 w-3.5 text-primary" />
+            <span className="hidden sm:inline">Combos ({businesses.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSettingsTab("branding")}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
             title="Branding Presets"
           >
-            <Palette className="h-3.5 w-3.5 text-primary" /> Branding
+            <Palette className="h-3.5 w-3.5 text-muted-foreground" /> Designs
           </button>
           <button
             type="button"
             onClick={() => setSettingsTab("payments")}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer"
             title="Saved Payment Methods"
           >
             <CreditCard className="h-3.5 w-3.5 text-muted-foreground" /> Payments
@@ -425,9 +478,9 @@ export default function InvoiceApp() {
           </button>
           <button
             type="button"
-            onClick={() => setSettingsTab("profile")}
+            onClick={() => setSettingsTab("businesses")}
             className="p-1.5 rounded-md border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
-            title="Business Profile, Branding, Payments & AI Settings"
+            title="Settings"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -464,6 +517,59 @@ export default function InvoiceApp() {
               >
                 <span>{item.label}</span>
                 <span className="tabular-nums text-[11px] opacity-75">{item.count}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Business Combos Filter */}
+          <div className="space-y-0.5 pt-2 border-t border-border">
+            <div className="flex items-center justify-between px-2 pb-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Businesses
+              </span>
+              <button
+                type="button"
+                onClick={() => setSettingsTab("businesses")}
+                className="text-[10px] text-primary hover:underline cursor-pointer"
+              >
+                + Add
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBusinessFilter(null)}
+              className={cn(
+                "w-full flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer",
+                businessFilter === null
+                  ? "bg-accent text-foreground font-medium"
+                  : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+              )}
+            >
+              <span>All Businesses</span>
+              <span className="tabular-nums text-[11px] opacity-75">{summary?.counts.all ?? 0}</span>
+            </button>
+            {businesses.map((biz) => (
+              <button
+                key={biz.id}
+                type="button"
+                onClick={() => setBusinessFilter(biz.id)}
+                className={cn(
+                  "w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer",
+                  businessFilter === biz.id
+                    ? "bg-accent text-foreground font-medium"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                )}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: biz.accent_color }}
+                  />
+                  <span className="truncate">{biz.name}</span>
+                </span>
+                <span className="tabular-nums text-[11px] opacity-75 shrink-0">
+                  {biz.invoice_count ?? 0}
+                </span>
               </button>
             ))}
           </div>
@@ -765,8 +871,10 @@ export default function InvoiceApp() {
                     <div className="no-print">
                       <InvoiceEditor
                         form={form}
+                        businesses={businesses}
                         clients={clients}
                         paymentMethods={paymentMethods}
+                        onManageBusinesses={() => setSettingsTab("businesses")}
                         onManagePaymentMethods={() => setSettingsTab("payments")}
                         onChange={(next) => {
                           setForm(next);
@@ -833,11 +941,32 @@ export default function InvoiceApp() {
         <SettingsModal
           initialTab={settingsTab}
           profile={profile}
+          businesses={businesses}
           brandingPresets={brandingPresets}
           paymentMethods={paymentMethods}
           supportingParts={supportingPartsQuery.data ?? null}
           saving={profileMutation.isPending}
           onSaveProfile={(patch) => profileMutation.mutate(patch)}
+          onCreateBusiness={async (input) => {
+            const res = await invoiceApi.createBusiness(input);
+            invalidateAll();
+            notify(`Created business combo "${res.business.name}"`);
+          }}
+          onUpdateBusiness={async (id, patch) => {
+            const res = await invoiceApi.updateBusiness(id, patch);
+            invalidateAll();
+            notify(`Updated business combo "${res.business.name}"`);
+          }}
+          onDeleteBusiness={async (id) => {
+            try {
+              await invoiceApi.deleteBusiness(id);
+              if (businessFilter === id) setBusinessFilter(null);
+              invalidateAll();
+              notify("Business combo deleted");
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Unable to delete business", "err");
+            }
+          }}
           onApplyPreset={async (id) => {
             const res = await invoiceApi.applyBrandingPreset(id);
             qc.invalidateQueries({ queryKey: ["profile"] });

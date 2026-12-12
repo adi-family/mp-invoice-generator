@@ -2,7 +2,9 @@
 
 import type {
   BrandingPresetRow,
+  BusinessInput,
   BusinessProfile,
+  BusinessRow,
   ClientRow,
   FontStyle,
   HeaderStyle,
@@ -96,6 +98,22 @@ export const invoiceApi = {
   deletePaymentMethod: (id: number) =>
     reqJson<{ ok: boolean }>(`/payment-methods/${id}`, { method: "DELETE" }),
 
+  listBusinesses: () => reqJson<{ businesses: BusinessRow[] }>("/businesses"),
+  createBusiness: (input: BusinessInput) =>
+    reqJson<{ business: BusinessRow }>("/businesses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+  updateBusiness: (id: number, patch: Partial<BusinessInput>) =>
+    reqJson<{ business: BusinessRow }>(`/businesses/${id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  deleteBusiness: (id: number) =>
+    reqJson<{ ok: boolean }>(`/businesses/${id}`, { method: "DELETE" }),
+
   getSupportingParts: () => reqJson<SupportingPartsStatus>("/supporting-parts"),
 
   listClients: () => reqJson<{ clients: ClientRow[] }>("/clients"),
@@ -114,11 +132,12 @@ export const invoiceApi = {
   deleteClient: (id: number) =>
     reqJson<{ ok: boolean }>(`/clients/${id}`, { method: "DELETE" }),
 
-  listInvoices: (params: { status?: string; search?: string; clientId?: number } = {}) => {
+  listInvoices: (params: { status?: string; search?: string; clientId?: number; businessId?: number } = {}) => {
     const qs = new URLSearchParams();
     if (params.status && params.status !== "all") qs.set("status", params.status);
     if (params.search?.trim()) qs.set("search", params.search.trim());
     if (params.clientId) qs.set("client_id", String(params.clientId));
+    if (params.businessId) qs.set("business_id", String(params.businessId));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return reqJson<{ invoices: InvoiceRow[]; summary: InvoiceSummaryStats }>(`/invoices${suffix}`);
   },

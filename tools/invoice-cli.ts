@@ -15,6 +15,8 @@ USAGE:
   invoice-cli duplicate <id>
   invoice-cli summary
   invoice-cli profile
+  invoice-cli businesses list
+  invoice-cli businesses create '<json>'
   invoice-cli clients list
   invoice-cli clients create '<json>'
   invoice-cli branding list
@@ -41,6 +43,8 @@ CREATE PAYLOAD (JSON):
 EXAMPLES:
   invoice-cli summary
   invoice-cli list --status overdue
+  invoice-cli businesses list
+  invoice-cli businesses create '<json>'
   invoice-cli clients list
   invoice-cli create '{"client_id":1,"items":[{"description":"Architecture review","quantity":8,"unit":"hrs","unit_price":160}]}'
   invoice-cli status 4 paid
@@ -138,6 +142,26 @@ export async function runCli(
       const data = await apiJson(baseUrl, "/api/summary");
       out(JSON.stringify(data, null, 2));
       return 0;
+    }
+
+    if (cmd === "businesses") {
+      const sub = argv[1] ?? "list";
+      if (sub === "list") {
+        const data = await apiJson(baseUrl, "/api/businesses");
+        out(JSON.stringify(data, null, 2));
+        return 0;
+      }
+      if (sub === "create") {
+        const payload = parseJsonArg(argv[2], "business");
+        const data = await apiJson(baseUrl, "/api/businesses", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        out(JSON.stringify(data, null, 2));
+        return 0;
+      }
+      throw new Error(`Unknown businesses subcommand: ${sub}`);
     }
 
     if (cmd === "clients") {

@@ -1,5 +1,6 @@
-import { CreditCard, Plus, Trash2 } from "lucide-react";
+import { Building2, CreditCard, Plus, Trash2 } from "lucide-react";
 import type {
+  BusinessRow,
   ClientRow,
   DiscountType,
   InvoiceStatus,
@@ -13,13 +14,16 @@ const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "CHF", "JPY", "UAH", "PLN
 
 export interface InvoiceFormState extends PreviewInvoiceData {
   id: number | null;
+  business_id: number | null;
   client_id: number | null;
 }
 
 interface InvoiceEditorProps {
   form: InvoiceFormState;
+  businesses: BusinessRow[];
   clients: ClientRow[];
   paymentMethods: PaymentMethodRow[];
+  onManageBusinesses?: () => void;
   onManagePaymentMethods?: () => void;
   onChange: (next: InvoiceFormState) => void;
 }
@@ -30,8 +34,10 @@ const labelCls = "block text-[11px] font-medium uppercase tracking-wider text-mu
 
 export function InvoiceEditor({
   form,
+  businesses,
   clients,
   paymentMethods,
+  onManageBusinesses,
   onManagePaymentMethods,
   onChange,
 }: InvoiceEditorProps) {
@@ -40,6 +46,35 @@ export function InvoiceEditor({
 
   const patch = (partial: Partial<InvoiceFormState>) => {
     onChange({ ...form, ...partial });
+  };
+
+  const handleSelectBusiness = (bizIdRaw: string) => {
+    if (!bizIdRaw) {
+      patch({ business_id: null });
+      return;
+    }
+    const id = Number(bizIdRaw);
+    const biz = businesses.find((b) => b.id === id);
+    if (!biz) return;
+    const linkedPm = biz.default_payment_method_id
+      ? paymentMethods.find((m) => m.id === biz.default_payment_method_id)
+      : null;
+    patch({
+      business_id: biz.id,
+      issuer_name: biz.company_name,
+      issuer_email: biz.email,
+      issuer_phone: biz.phone,
+      issuer_address: biz.address,
+      issuer_tax_id: biz.tax_id,
+      currency: biz.default_currency || form.currency,
+      tax_rate: biz.default_tax_rate,
+      notes: biz.default_notes || form.notes,
+      payment_details: linkedPm?.details || biz.payment_details || form.payment_details,
+      accent_color: biz.accent_color,
+      header_style: biz.header_style,
+      font_style: biz.font_style,
+      logo_url: biz.logo_url,
+    });
   };
 
   const handleSelectClient = (clientIdRaw: string) => {
@@ -77,8 +112,71 @@ export function InvoiceEditor({
     patch({ items: form.items.filter((_, i) => i !== idx) });
   };
 
+  const selectedBusiness = businesses.find((b) => b.id === form.business_id) ?? null;
+
   return (
     <div className="space-y-5">
+      {/* Business + Design + Payment Combo Selector */}
+      <section className="rounded-lg border border-border bg-card p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <Building2 className="h-3.5 w-3.5 text-primary" /> Business Combo (Issuer · Design · Payment)
+          </h3>
+          {onManageBusinesses && (
+            <button
+              type="button"
+              onClick={onManageBusinesses}
+              className="text-[11px] text-primary hover:underline cursor-pointer"
+            >
+              Manage combos
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {businesses.map((biz) => {
+            const active = biz.id === form.business_id;
+            return (
+              <button
+                key={biz.id}
+                type="button"
+                onClick={() => handleSelectBusiness(String(biz.id))}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  active
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border bg-background/60 text-muted-foreground hover:text-foreground hover:border-primary/40"
+                }`}
+              >
+                <span
+                  className="h-3 w-3 rounded-full shrink-0 border border-black/15"
+                  style={{ backgroundColor: biz.accent_color }}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-foreground leading-tight truncate">
+                    {biz.name}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground truncate">
+                    {[
+                      biz.branding_preset_name || biz.header_style,
+                      biz.payment_method_label || biz.default_currency,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedBusiness && (
+          <div className="text-[11px] text-muted-foreground pt-0.5">
+            Issuing as <strong className="text-foreground">{form.issuer_name}</strong>
+            {form.issuer_tax_id ? ` · ${form.issuer_tax_id}` : ""}
+          </div>
+        )}
+      </section>
+
       {/* Basics */}
       <section className="rounded-lg border border-border bg-card p-4 space-y-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

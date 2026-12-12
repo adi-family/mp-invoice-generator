@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   Palette,
+  PenLine,
   Plus,
   Star,
   Trash2,
@@ -14,7 +15,9 @@ import {
 } from "lucide-react";
 import type {
   BrandingPresetRow,
+  BusinessInput,
   BusinessProfile,
+  BusinessRow,
   FontStyle,
   HeaderStyle,
   PaymentMethodRow,
@@ -22,16 +25,20 @@ import type {
   SupportingPartsStatus,
 } from "@/lib/types";
 
-export type SettingsTab = "profile" | "branding" | "payments" | "agent";
+export type SettingsTab = "businesses" | "branding" | "payments" | "agent";
 
 interface SettingsModalProps {
   initialTab?: SettingsTab;
   profile: BusinessProfile;
+  businesses: BusinessRow[];
   brandingPresets: BrandingPresetRow[];
   paymentMethods: PaymentMethodRow[];
   supportingParts: SupportingPartsStatus | null;
   saving: boolean;
   onSaveProfile: (patch: Partial<BusinessProfile>) => void;
+  onCreateBusiness: (input: BusinessInput) => Promise<void>;
+  onUpdateBusiness: (id: number, patch: Partial<BusinessInput>) => Promise<void>;
+  onDeleteBusiness: (id: number) => Promise<void>;
   onApplyPreset: (id: number) => Promise<void>;
   onCreatePreset: (input: {
     name: string;
@@ -66,14 +73,99 @@ const METHOD_TYPES: Array<{ value: PaymentMethodType; label: string }> = [
   { value: "other", label: "Other" },
 ];
 
+interface BusinessDraft {
+  id: number | null;
+  name: string;
+  company_name: string;
+  email: string;
+  phone: string;
+  address: string;
+  tax_id: string;
+  default_currency: string;
+  default_tax_rate: number;
+  default_due_days: number;
+  invoice_prefix: string;
+  next_number: number;
+  default_notes: string;
+  branding_preset_id: number | null;
+  accent_color: string;
+  header_style: HeaderStyle;
+  font_style: FontStyle;
+  logo_url: string;
+  default_payment_method_id: number | null;
+  payment_details: string;
+  is_default: boolean;
+}
+
+function emptyBusinessDraft(
+  presets: BrandingPresetRow[],
+  paymentMethods: PaymentMethodRow[],
+): BusinessDraft {
+  const preset = presets[0] ?? null;
+  const pm = paymentMethods.find((m) => m.is_default === 1) ?? paymentMethods[0] ?? null;
+  return {
+    id: null,
+    name: "",
+    company_name: "",
+    email: "",
+    phone: "",
+    address: "",
+    tax_id: "",
+    default_currency: pm?.currency || "USD",
+    default_tax_rate: 0,
+    default_due_days: 14,
+    invoice_prefix: "INV-",
+    next_number: 1,
+    default_notes: "Thank you for your business. Please include the invoice number on your transfer.",
+    branding_preset_id: preset?.id ?? null,
+    accent_color: preset?.accent_color ?? "#E8532A",
+    header_style: preset?.header_style ?? "bar",
+    font_style: preset?.font_style ?? "sans",
+    logo_url: preset?.logo_url ?? "",
+    default_payment_method_id: pm?.id ?? null,
+    payment_details: pm?.details ?? "",
+    is_default: false,
+  };
+}
+
+function rowToBusinessDraft(b: BusinessRow): BusinessDraft {
+  return {
+    id: b.id,
+    name: b.name,
+    company_name: b.company_name,
+    email: b.email,
+    phone: b.phone,
+    address: b.address,
+    tax_id: b.tax_id,
+    default_currency: b.default_currency,
+    default_tax_rate: b.default_tax_rate,
+    default_due_days: b.default_due_days,
+    invoice_prefix: b.invoice_prefix,
+    next_number: b.next_number,
+    default_notes: b.default_notes,
+    branding_preset_id: b.branding_preset_id,
+    accent_color: b.accent_color,
+    header_style: b.header_style,
+    font_style: b.font_style,
+    logo_url: b.logo_url,
+    default_payment_method_id: b.default_payment_method_id,
+    payment_details: b.payment_details,
+    is_default: b.is_default === 1,
+  };
+}
+
 export function SettingsModal({
-  initialTab = "profile",
+  initialTab = "businesses",
   profile,
+  businesses,
   brandingPresets,
   paymentMethods,
   supportingParts,
   saving,
   onSaveProfile,
+  onCreateBusiness,
+  onUpdateBusiness,
+  onDeleteBusiness,
   onApplyPreset,
   onCreatePreset,
   onDeletePreset,
@@ -84,6 +176,10 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [draft, setDraft] = useState<BusinessProfile>(profile);
+
+  // Business Combo editor state (null = list view, object = creating or editing a combo)
+  const [bizDraft, setBizDraft] = useState<BusinessDraft | null>(null);
+  const [bizBusy, setBizBusy] = useState(false);
 
   // New branding preset form
   const [presetName, setPresetName] = useState("");
@@ -98,6 +194,46 @@ export function SettingsModal({
   const [pmBusy, setPmBusy] = useState(false);
 
   const patch = (p: Partial<BusinessProfile>) => setDraft((cur) => ({ ...cur, ...p }));
+  const patchBiz = (p: Partial<BusinessDraft>) =>
+    setBizDraft((cur) => (cur ? { ...cur, ...p } : cur));
+
+  const handleSaveBusinessCombo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bizDraft || !bizDraft.name.trim() || !bizDraft.company_name.trim()) return;
+    setBizBusy(true);
+    try {
+      const payload: BusinessInput = {
+        name: bizDraft.name.trim(),
+        company_name: bizDraft.company_name.trim(),
+        email: bizDraft.email,
+        phone: bizDraft.phone,
+        address: bizDraft.address,
+        tax_id: bizDraft.tax_id,
+        default_currency: bizDraft.default_currency,
+        default_tax_rate: bizDraft.default_tax_rate,
+        default_due_days: bizDraft.default_due_days,
+        invoice_prefix: bizDraft.invoice_prefix,
+        next_number: bizDraft.next_number,
+        default_notes: bizDraft.default_notes,
+        branding_preset_id: bizDraft.branding_preset_id,
+        accent_color: bizDraft.accent_color,
+        header_style: bizDraft.header_style,
+        font_style: bizDraft.font_style,
+        logo_url: bizDraft.logo_url,
+        default_payment_method_id: bizDraft.default_payment_method_id,
+        payment_details: bizDraft.payment_details,
+        is_default: bizDraft.is_default,
+      };
+      if (bizDraft.id === null) {
+        await onCreateBusiness(payload);
+      } else {
+        await onUpdateBusiness(bizDraft.id, payload);
+      }
+      setBizDraft(null);
+    } finally {
+      setBizBusy(false);
+    }
+  };
 
   const handleSaveCustomPreset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,15 +274,15 @@ export function SettingsModal({
   };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: "profile", label: "Business", icon: <Building2 className="h-3.5 w-3.5" /> },
-    { id: "branding", label: "Branding", icon: <Palette className="h-3.5 w-3.5" /> },
+    { id: "businesses", label: `Combos (${businesses.length})`, icon: <Building2 className="h-3.5 w-3.5" /> },
+    { id: "branding", label: "Designs", icon: <Palette className="h-3.5 w-3.5" /> },
     { id: "payments", label: "Payments", icon: <CreditCard className="h-3.5 w-3.5" /> },
     { id: "agent", label: "AI Agent", icon: <Bot className="h-3.5 w-3.5" /> },
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs no-print">
-      <div className="w-full max-w-2xl rounded-xl border border-border bg-card shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-3xl rounded-xl border border-border bg-card shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-border">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-sm font-semibold">Settings</h2>
@@ -155,7 +291,10 @@ export function SettingsModal({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
+                  onClick={() => {
+                    setTab(t.id);
+                    if (t.id !== "businesses") setBizDraft(null);
+                  }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded cursor-pointer transition-colors ${
                     tab === t.id
                       ? "bg-card text-foreground shadow-xs font-medium"
@@ -177,131 +316,419 @@ export function SettingsModal({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4">
-          {tab === "profile" && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={labelCls}>Company / Studio Name</label>
-                  <input
-                    className={inputCls}
-                    value={draft.company_name}
-                    onChange={(e) => patch({ company_name: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Billing Email</label>
-                  <input
-                    className={inputCls}
-                    value={draft.email}
-                    onChange={(e) => patch({ email: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Phone</label>
-                  <input
-                    className={inputCls}
-                    value={draft.phone}
-                    onChange={(e) => patch({ phone: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Tax / VAT / EIN ID</label>
-                  <input
-                    className={inputCls}
-                    value={draft.tax_id}
-                    onChange={(e) => patch({ tax_id: e.target.value })}
-                  />
-                </div>
-              </div>
+          {/* BUSINESS + DESIGN + PAYMENT COMBOS TAB */}
+          {tab === "businesses" && (
+            <div className="space-y-4">
+              {!bizDraft ? (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs text-muted-foreground">
+                      Each business combo pairs a <strong>Business Entity</strong> +{" "}
+                      <strong>Design Preset</strong> + <strong>Default Payment Method</strong>. Pick
+                      any combo on an invoice to switch all three at once.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setBizDraft(emptyBusinessDraft(brandingPresets, paymentMethods))}
+                      className="shrink-0 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> New Business Combo
+                    </button>
+                  </div>
 
-              <div>
-                <label className={labelCls}>Business Address</label>
-                <textarea
-                  rows={2}
-                  className={inputCls}
-                  value={draft.address}
-                  onChange={(e) => patch({ address: e.target.value })}
-                />
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {businesses.map((biz) => (
+                      <div
+                        key={biz.id}
+                        className="rounded-lg border border-border bg-background/60 overflow-hidden flex flex-col"
+                      >
+                        {/* Mini design header bar */}
+                        {biz.header_style === "banner" ? (
+                          <div
+                            className="h-7 px-3 flex items-center justify-between text-white text-[10px] font-semibold uppercase tracking-wider"
+                            style={{ backgroundColor: biz.accent_color }}
+                          >
+                            <span className="truncate">{biz.company_name}</span>
+                            <span>{biz.invoice_prefix}###</span>
+                          </div>
+                        ) : biz.header_style === "bar" ? (
+                          <div className="h-1.5 w-full" style={{ backgroundColor: biz.accent_color }} />
+                        ) : (
+                          <div className="h-1 w-full bg-border" />
+                        )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div>
-                  <label className={labelCls}>Prefix</label>
-                  <input
-                    className={inputCls}
-                    value={draft.invoice_prefix}
-                    onChange={(e) => patch({ invoice_prefix: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Next #</label>
-                  <input
-                    type="number"
-                    min={1}
-                    className={inputCls}
-                    value={draft.next_number}
-                    onChange={(e) => patch({ next_number: Number(e.target.value) })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Currency</label>
-                  <input
-                    className={inputCls}
-                    value={draft.default_currency}
-                    onChange={(e) => patch({ default_currency: e.target.value.toUpperCase() })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Tax %</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.1"
-                    className={inputCls}
-                    value={draft.default_tax_rate}
-                    onChange={(e) => patch({ default_tax_rate: Number(e.target.value) })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Due Days</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    className={inputCls}
-                    value={draft.default_due_days}
-                    onChange={(e) => patch({ default_due_days: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
+                        <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: biz.accent_color }}
+                                />
+                                <span className="text-sm font-semibold text-foreground truncate">
+                                  {biz.name}
+                                </span>
+                              </div>
+                              {biz.is_default === 1 && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-semibold shrink-0">
+                                  <Star className="h-2.5 w-2.5 fill-current" /> Default
+                                </span>
+                              )}
+                            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={labelCls}>Fallback Payment Instructions</label>
-                  <textarea
-                    rows={3}
-                    className={inputCls}
-                    value={draft.payment_details}
-                    onChange={(e) => patch({ payment_details: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Default Invoice Notes</label>
-                  <textarea
-                    rows={3}
-                    className={inputCls}
-                    value={draft.default_notes}
-                    onChange={(e) => patch({ default_notes: e.target.value })}
-                  />
-                </div>
-              </div>
-            </>
+                            <div className="text-xs text-muted-foreground truncate">
+                              {biz.company_name}
+                              {biz.tax_id ? ` · ${biz.tax_id}` : ""}
+                            </div>
+
+                            {/* Combo pills: Design + Payment + Currency */}
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary text-[10.5px] text-foreground">
+                                <Palette className="h-3 w-3 text-muted-foreground" />
+                                {biz.branding_preset_name || `${biz.header_style} · ${biz.font_style}`}
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary text-[10.5px] text-foreground">
+                                <CreditCard className="h-3 w-3 text-muted-foreground" />
+                                {biz.payment_method_label || "Custom payment"}
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-secondary text-[10.5px] font-mono text-muted-foreground">
+                                {biz.default_currency} · {biz.invoice_prefix}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-2 border-t border-border/70">
+                            <span className="text-[11px] text-muted-foreground">
+                              {biz.invoice_count ?? 0} invoice{(biz.invoice_count ?? 0) === 1 ? "" : "s"}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {biz.is_default !== 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateBusiness(biz.id, { is_default: true })}
+                                  title="Set as default business"
+                                  className="p-1.5 rounded text-muted-foreground hover:text-primary cursor-pointer"
+                                >
+                                  <Star className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setBizDraft(rowToBusinessDraft(biz))}
+                                className="inline-flex items-center gap-1 rounded border border-border bg-card px-2 py-1 text-[11px] font-medium hover:bg-accent cursor-pointer"
+                              >
+                                <PenLine className="h-3 w-3" /> Edit
+                              </button>
+                              {businesses.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteBusiness(biz.id)}
+                                  title="Delete business combo"
+                                  className="p-1.5 rounded text-muted-foreground hover:text-destructive cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <form onSubmit={handleSaveBusinessCombo} className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                      {bizDraft.id === null ? "New Business Combo" : `Edit: ${bizDraft.name}`}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setBizDraft(null)}
+                      className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      ← Back to all combos
+                    </button>
+                  </div>
+
+                  {/* 1. Business Identity */}
+                  <div className="rounded-lg border border-border bg-secondary/30 p-3.5 space-y-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                      1 · Business Identity
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Combo Label *</label>
+                        <input
+                          required
+                          className={inputCls}
+                          placeholder="e.g. Northstar US (USD) or EU Agency"
+                          value={bizDraft.name}
+                          onChange={(e) => patchBiz({ name: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Legal Company Name *</label>
+                        <input
+                          required
+                          className={inputCls}
+                          placeholder="Northstar Systems Studio LLC"
+                          value={bizDraft.company_name}
+                          onChange={(e) => patchBiz({ company_name: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Billing Email</label>
+                        <input
+                          className={inputCls}
+                          value={bizDraft.email}
+                          onChange={(e) => patchBiz({ email: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Tax / VAT / EIN ID</label>
+                        <input
+                          className={inputCls}
+                          value={bizDraft.tax_id}
+                          onChange={(e) => patchBiz({ tax_id: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls}>Business Address</label>
+                      <textarea
+                        rows={2}
+                        className={inputCls}
+                        value={bizDraft.address}
+                        onChange={(e) => patchBiz({ address: e.target.value })}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      <div>
+                        <label className={labelCls}>Prefix</label>
+                        <input
+                          className={inputCls}
+                          value={bizDraft.invoice_prefix}
+                          onChange={(e) => patchBiz({ invoice_prefix: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Next #</label>
+                        <input
+                          type="number"
+                          min={1}
+                          className={inputCls}
+                          value={bizDraft.next_number}
+                          onChange={(e) => patchBiz({ next_number: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Currency</label>
+                        <input
+                          className={`${inputCls} uppercase`}
+                          value={bizDraft.default_currency}
+                          onChange={(e) =>
+                            patchBiz({ default_currency: e.target.value.toUpperCase() })
+                          }
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Tax %</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.1"
+                          className={inputCls}
+                          value={bizDraft.default_tax_rate}
+                          onChange={(e) => patchBiz({ default_tax_rate: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Due Days</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          className={inputCls}
+                          value={bizDraft.default_due_days}
+                          onChange={(e) => patchBiz({ default_due_days: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2. Linked Design Preset */}
+                  <div className="rounded-lg border border-border bg-secondary/30 p-3.5 space-y-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                      2 · Design / Branding
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Branding Preset</label>
+                        <select
+                          className={inputCls}
+                          value={bizDraft.branding_preset_id ?? ""}
+                          onChange={(e) => {
+                            const id = e.target.value ? Number(e.target.value) : null;
+                            const preset = brandingPresets.find((p) => p.id === id);
+                            patchBiz({
+                              branding_preset_id: id,
+                              ...(preset
+                                ? {
+                                    accent_color: preset.accent_color,
+                                    header_style: preset.header_style,
+                                    font_style: preset.font_style,
+                                    ...(preset.logo_url ? { logo_url: preset.logo_url } : {}),
+                                  }
+                                : {}),
+                            });
+                          }}
+                        >
+                          <option value="">Custom design</option>
+                          {brandingPresets.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.header_style} · {p.font_style})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Accent Color</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={bizDraft.accent_color}
+                            onChange={(e) => patchBiz({ accent_color: e.target.value })}
+                            className="h-8 w-10 rounded border border-input bg-transparent cursor-pointer shrink-0"
+                          />
+                          <input
+                            className={`${inputCls} font-mono text-xs`}
+                            value={bizDraft.accent_color}
+                            onChange={(e) => patchBiz({ accent_color: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Header Style</label>
+                        <select
+                          className={inputCls}
+                          value={bizDraft.header_style}
+                          onChange={(e) => patchBiz({ header_style: e.target.value as HeaderStyle })}
+                        >
+                          <option value="bar">Top Accent Bar</option>
+                          <option value="banner">Full Accent Banner</option>
+                          <option value="minimal">Minimal Hairline</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Typography</label>
+                        <select
+                          className={inputCls}
+                          value={bizDraft.font_style}
+                          onChange={(e) => patchBiz({ font_style: e.target.value as FontStyle })}
+                        >
+                          <option value="sans">Modern Sans</option>
+                          <option value="serif">Editorial Serif</option>
+                          <option value="mono">Technical Mono</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelCls}>Logo URL / Data URI (optional)</label>
+                      <input
+                        className={inputCls}
+                        placeholder="https://example.com/logo.svg"
+                        value={bizDraft.logo_url}
+                        onChange={(e) => patchBiz({ logo_url: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 3. Linked Payment Method */}
+                  <div className="rounded-lg border border-border bg-secondary/30 p-3.5 space-y-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                      3 · Default Payment Method
+                    </div>
+                    <div>
+                      <label className={labelCls}>Saved Payment Method</label>
+                      <select
+                        className={inputCls}
+                        value={bizDraft.default_payment_method_id ?? ""}
+                        onChange={(e) => {
+                          const id = e.target.value ? Number(e.target.value) : null;
+                          const pm = paymentMethods.find((m) => m.id === id);
+                          patchBiz({
+                            default_payment_method_id: id,
+                            ...(pm ? { payment_details: pm.details } : {}),
+                          });
+                        }}
+                      >
+                        <option value="">Custom payment instructions</option>
+                        {paymentMethods.map((pm) => (
+                          <option key={pm.id} value={pm.id}>
+                            {pm.label}
+                            {pm.currency ? ` (${pm.currency})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Payment Instructions</label>
+                        <textarea
+                          rows={3}
+                          className={inputCls}
+                          value={bizDraft.payment_details}
+                          onChange={(e) => patchBiz({ payment_details: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Default Notes</label>
+                        <textarea
+                          rows={3}
+                          className={inputCls}
+                          value={bizDraft.default_notes}
+                          onChange={(e) => patchBiz({ default_notes: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={bizDraft.is_default}
+                        onChange={(e) => patchBiz({ is_default: e.target.checked })}
+                      />
+                      Set as default business combo
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBizDraft(null)}
+                        className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={bizBusy || !bizDraft.name.trim() || !bizDraft.company_name.trim()}
+                        className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                      >
+                        {bizBusy ? "Saving…" : bizDraft.id === null ? "Create Combo" : "Save Combo"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
+          {/* BRANDING PRESETS TAB */}
           {tab === "branding" && (
             <div className="space-y-5">
-              {/* Preset Gallery */}
               <div className="space-y-2">
                 <div className="text-xs font-semibold text-foreground">Branding Presets</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -332,7 +759,6 @@ export function SettingsModal({
                           }}
                           className="w-full text-left space-y-2 cursor-pointer"
                         >
-                          {/* Mini Invoice Thumbnail */}
                           <div className="h-12 w-full rounded border border-black/10 bg-white overflow-hidden">
                             {preset.header_style === "banner" ? (
                               <div
@@ -388,9 +814,8 @@ export function SettingsModal({
                 </div>
               </div>
 
-              {/* Active Branding Customizer */}
               <div className="rounded-lg border border-border bg-secondary/40 p-3.5 space-y-3">
-                <div className="text-xs font-semibold text-foreground">Customize Active Style</div>
+                <div className="text-xs font-semibold text-foreground">Create Custom Design Preset</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className={labelCls}>Accent Color</label>
@@ -447,7 +872,7 @@ export function SettingsModal({
                 <form onSubmit={handleSaveCustomPreset} className="flex gap-2 pt-1">
                   <input
                     className={inputCls}
-                    placeholder="Save current style as preset (e.g. Q4 Brand)…"
+                    placeholder="New preset name (e.g. Q4 Brand)…"
                     value={presetName}
                     onChange={(e) => setPresetName(e.target.value)}
                   />
@@ -463,6 +888,7 @@ export function SettingsModal({
             </div>
           )}
 
+          {/* SAVED PAYMENT METHODS TAB */}
           {tab === "payments" && (
             <div className="space-y-4">
               <form
@@ -511,7 +937,7 @@ export function SettingsModal({
                       checked={pmDefault}
                       onChange={(e) => setPmDefault(e.target.checked)}
                     />
-                    Set as default for new invoices
+                    Set as default payment method
                   </label>
                   <button
                     type="submit"
@@ -527,7 +953,7 @@ export function SettingsModal({
                 {paymentMethods.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-6">
                     No saved payment methods yet. Add bank accounts, SEPA IBANs, PayPal, or payment
-                    links above to insert them into invoices in one click.
+                    links above to pair them with Business Combos or insert into invoices.
                   </p>
                 ) : (
                   paymentMethods.map((pm) => (
@@ -583,6 +1009,7 @@ export function SettingsModal({
             </div>
           )}
 
+          {/* AI AGENT TAB */}
           {tab === "agent" && (
             <div className="space-y-4 text-sm">
               <p className="text-muted-foreground">
@@ -637,14 +1064,14 @@ export function SettingsModal({
           >
             Close
           </button>
-          {(tab === "profile" || tab === "branding") && (
+          {tab === "branding" && (
             <button
               type="button"
               disabled={saving}
               onClick={() => onSaveProfile(draft)}
               className="rounded-md bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
-              {saving ? "Saving…" : tab === "branding" ? "Save Branding" : "Save Profile"}
+              {saving ? "Saving…" : "Apply to Default"}
             </button>
           )}
         </div>

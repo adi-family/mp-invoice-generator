@@ -256,4 +256,81 @@ describe("InvoiceStore & HTTP API", () => {
     expect(html).toContain("Georgia");
     expect(html).toContain("https://example.com/logo.svg");
   });
+
+  test("supports multiple Business + Design + Payment combos with per-business numbering and filtering", async () => {
+    store = new InvoiceStore(":memory:");
+    const app = createInvoiceRoutes(() => store!);
+
+    const presets = store.listBrandingPresets();
+    const slate = presets.find((p) => p.name === "Executive Slate")!;
+    const euPm = store.createPaymentMethod({
+      label: "EU SEPA",
+      method_type: "sepa",
+      currency: "EUR",
+      details: "IBAN EE1234567890",
+    });
+
+    // Create a second Business Combo
+    const createBizRes = await app.request("/businesses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Europe OÜ",
+        company_name: "Acme Europe OÜ",
+        email: "eu@acme.example",
+        tax_id: "EE102489120",
+        default_currency: "EUR",
+        invoice_prefix: "EU-",
+        branding_preset_id: slate.id,
+        default_payment_method_id: euPm.id,
+      }),
+    });
+    expect(createBizRes.status).toBe(201);
+    const { business: euBiz } = (await createBizRes.json()) as {
+      business: { id: number; accent_color: string; header_style: string; payment_details: string };
+    };
+    expect(euBiz.accent_color).toBe(slate.accent_color);
+    expect(euBiz.header_style).toBe("banner");
+    expect(euBiz.payment_details).toBe("IBAN EE1234567890");
+
+    // Create an invoice under the EU business combo
+    const invRes = await app.request("/invoices", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        business_id: euBiz.id,
+        items: [{ description: "EU Retainer", quantity: 1, unit_price: 2500 }],
+      }),
+    });
+    expect(invRes.status).toBe(201);
+    const { invoice: euInv } = (await invRes.json()) as {
+      invoice: {
+        invoice_number: string;
+        currency: string;
+        issuer_name: string;
+        accent_color: string;
+        header_style: string;
+        payment_details: string;
+      };
+    };
+    expect(euInv.invoice_number).toMatch(/^EU-\d{4}-001$/);
+    expect(euInv.currency).toBe("EUR");
+    expect(euInv.issuer_name).toBe("Acme Europe OÜ");
+    expect(euInv.accent_color).toBe(slate.accent_color);
+    expect(euInv.header_style).toBe("banner");
+    expect(euInv.payment_details).toBe("IBAN EE1234567890");
+
+    // Filter invoices by business_id
+    const filteredRes = await app.request(`/invoices?business_id=${euBiz.id}`);
+    const { invoices } = (await filteredRes.json()) as { invoices: Array<{ id: number }> };
+    expect(invoices.length).toBe(1);
+
+    // Deleting the EU business succeeds, deleting the last remaining business fails
+    const delEu = await app.request(`/businesses/${euBiz.id}`, { method: "DELETE" });
+    expect(delEu.status).toBe(200);
+    const remaining = store.listBusinesses();
+    expect(remaining.length).toBe(1);
+    const delLast = await app.request(`/businesses/${remaining[0]!.id}`, { method: "DELETE" });
+    expect(delLast.status).toBe(400);
+  });
 });

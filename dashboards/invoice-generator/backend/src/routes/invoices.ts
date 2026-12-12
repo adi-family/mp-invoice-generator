@@ -17,6 +17,7 @@ const discountTypeEnum = z.enum(["percent", "fixed"]);
 const createInvoiceSchema = z.object({
   invoice_number: z.string().trim().optional(),
   status: statusEnum.optional(),
+  business_id: z.number().int().positive().nullable().optional(),
   client_id: z.number().int().positive().nullable().optional(),
   issue_date: z.string().trim().optional(),
   due_date: z.string().trim().optional(),
@@ -37,6 +38,10 @@ const createInvoiceSchema = z.object({
   shipping: z.coerce.number().min(0).optional(),
   notes: z.string().optional(),
   payment_details: z.string().optional(),
+  accent_color: z.string().optional(),
+  header_style: z.union([z.enum(["bar", "banner", "minimal"]), z.literal("")]).optional(),
+  font_style: z.union([z.enum(["sans", "serif", "mono"]), z.literal("")]).optional(),
+  logo_url: z.string().optional(),
   items: z.array(lineItemSchema).min(1, "At least one line item is required"),
 });
 
@@ -80,6 +85,31 @@ const paymentMethodSchema = z.object({
   method_type: paymentMethodTypeEnum.optional(),
   details: z.string().trim().min(1, "Payment details are required"),
   currency: z.string().optional(),
+  is_default: z.boolean().optional(),
+});
+
+const businessSchema = z.object({
+  name: z.string().trim().min(1, "Business combo name is required"),
+  company_name: z.string().trim().min(1, "Company name is required"),
+  contact_name: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  website: z.string().optional(),
+  address: z.string().optional(),
+  tax_id: z.string().optional(),
+  default_currency: z.string().trim().min(3).max(6).optional(),
+  default_tax_rate: z.coerce.number().min(0).max(100).optional(),
+  default_due_days: z.coerce.number().int().min(0).max(365).optional(),
+  invoice_prefix: z.string().trim().min(1).max(20).optional(),
+  next_number: z.coerce.number().int().min(1).optional(),
+  default_notes: z.string().optional(),
+  branding_preset_id: z.number().int().positive().nullable().optional(),
+  accent_color: z.string().regex(/^#[0-9a-fA-F]{3,8}$/).optional(),
+  header_style: headerStyleEnum.optional(),
+  font_style: fontStyleEnum.optional(),
+  logo_url: z.string().optional(),
+  default_payment_method_id: z.number().int().positive().nullable().optional(),
+  payment_details: z.string().optional(),
   is_default: z.boolean().optional(),
 });
 
@@ -202,6 +232,44 @@ export function createInvoiceRoutes(storeProvider: () => InvoiceStore = getStore
       return c.json({ ok: true });
     })
 
+    // ---- Businesses (Business + Design + Payment Combos) ----
+    .get("/businesses", (c) => {
+      return c.json({ businesses: storeProvider().listBusinesses() });
+    })
+
+    .post("/businesses", async (c) => {
+      const body = await c.req.json().catch(() => null);
+      const parsed = businessSchema.safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid business combo" }, 400);
+      }
+      const business = storeProvider().createBusiness(parsed.data);
+      return c.json({ business }, 201);
+    })
+
+    .put("/businesses/:id", async (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid business id" }, 400);
+      const body = await c.req.json().catch(() => null);
+      const parsed = businessSchema.partial().safeParse(body);
+      if (!parsed.success) {
+        return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid business combo" }, 400);
+      }
+      const business = storeProvider().updateBusiness(id, parsed.data);
+      if (!business) return c.json({ error: "Business not found" }, 404);
+      return c.json({ business });
+    })
+
+    .delete("/businesses/:id", (c) => {
+      const id = parseId(c.req.param("id"));
+      if (!id) return c.json({ error: "Invalid business id" }, 400);
+      const res = storeProvider().deleteBusiness(id);
+      if (!res.ok) {
+        return c.json({ error: res.error ?? "Unable to delete business" }, 400);
+      }
+      return c.json({ ok: true });
+    })
+
     // ---- Clients ----
     .get("/clients", (c) => {
       return c.json({ clients: storeProvider().listClients() });
@@ -261,9 +329,11 @@ export function createInvoiceRoutes(storeProvider: () => InvoiceStore = getStore
       const search = c.req.query("search");
       const clientIdRaw = c.req.query("client_id");
       const clientId = clientIdRaw ? parseId(clientIdRaw) ?? undefined : undefined;
+      const businessIdRaw = c.req.query("business_id");
+      const businessId = businessIdRaw ? parseId(businessIdRaw) ?? undefined : undefined;
       const store = storeProvider();
       return c.json({
-        invoices: store.listInvoices({ status, search, clientId }),
+        invoices: store.listInvoices({ status, search, clientId, businessId }),
         summary: store.getSummary(),
       });
     })
@@ -346,7 +416,8 @@ export function createInvoiceRoutes(storeProvider: () => InvoiceStore = getStore
       const store = storeProvider();
       const invoice = store.getInvoice(id);
       if (!invoice) return c.json({ error: "Invoice not found" }, 404);
-      const html = renderInvoiceHtml(invoice, store.getProfile());
+      const biz = invoice.business_id ? store.getBusiness(invoice.business_id) : null;
+      const html = renderInvoiceHtml(invoice, store.getProfile(), biz);
       const download = c.req.query("download") === "1";
       const safeName = invoice.invoice_number.replace(/[^A-Za-z0-9._-]/g, "_");
       return new Response(html, {

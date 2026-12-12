@@ -1,7 +1,7 @@
 // Standalone print-ready HTML invoice renderer and CSV ledger exporter.
 
 import { formatMoney } from "./calc.ts";
-import type { BusinessProfile, InvoiceDetail, InvoiceRow } from "./db.ts";
+import type { BusinessProfile, BusinessRow, HeaderStyle, FontStyle, InvoiceDetail, InvoiceRow } from "./db.ts";
 
 function escapeHtml(text: string): string {
   return text
@@ -39,11 +39,16 @@ function fontStack(fontStyle: BusinessProfile["font_style"] | undefined): string
   return '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
 }
 
-export function renderInvoiceHtml(invoice: InvoiceDetail, profile: BusinessProfile): string {
-  const accent = safeAccent(profile.accent_color);
-  const headerStyle = profile.header_style ?? "bar";
-  const family = fontStack(profile.font_style);
-  const logoUrl = safeLogoUrl(profile.logo_url);
+export function renderInvoiceHtml(
+  invoice: InvoiceDetail,
+  profile: BusinessProfile,
+  business?: BusinessRow | null,
+): string {
+  const accent = safeAccent(invoice.accent_color || business?.accent_color || profile.accent_color);
+  const headerStyle = (invoice.header_style || business?.header_style || profile.header_style || "bar") as HeaderStyle;
+  const fontStyle = (invoice.font_style || business?.font_style || profile.font_style || "sans") as FontStyle;
+  const family = fontStack(fontStyle);
+  const logoUrl = safeLogoUrl(invoice.logo_url || business?.logo_url || profile.logo_url);
   const fmt = (n: number) => formatMoney(n, invoice.currency);
 
   const itemRows = invoice.items
